@@ -1,8 +1,21 @@
-import type { Event } from '@talklick/shared';
+import type { Event, ReactionType } from '@talklick/shared';
+import { MESSAGE_WITHDRAW_WINDOW_SEC } from '@talklick/shared';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { format, isToday } from 'date-fns';
-import { Bot } from 'lucide-react';
+import { Bot, MoreHorizontal, ThumbsDown, ThumbsUp, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Avatar, AvatarFallback, initialsOf } from '@/components/ui/avatar';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useT } from '@/i18n';
+import { apiFetch } from '@/lib/api';
+import { perspectiveKey, usePerspective } from '@/lib/perspective';
 import { cn } from '@/lib/utils';
 
 interface Props {
@@ -11,7 +24,29 @@ interface Props {
 }
 
 export function MessageBubble({ event, isMine = false }: Props) {
+  const t = useT();
+  const qc = useQueryClient();
+  const { actingAs } = usePerspective();
   const isAgent = event.actor.type === 'agent';
+  const ageSec = (Date.now() - new Date(event.created_at).getTime()) / 1000;
+  const canWithdraw = isMine && !event.withdrawn_at && ageSec <= MESSAGE_WITHDRAW_WINDOW_SEC;
+
+  const invalidateEvents = () =>
+    qc.invalidateQueries({ queryKey: ['events', perspectiveKey(actingAs), event.conversation_id] });
+
+  const react = useMutation({
+    mutationFn: (type: ReactionType) =>
+      apiFetch(`/v1/events/${event.id}/reactions`, {
+        method: 'POST',
+        body: JSON.stringify({ type }),
+      }),
+    onSuccess: invalidateEvents,
+  });
+
+  const withdraw = useMutation({
+    mutationFn: () => apiFetch(`/v1/events/${event.id}`, { method: 'DELETE' }),
+    onSuccess: invalidateEvents,
+  });
 
   if (event.withdrawn_at) {
     return (
@@ -24,7 +59,7 @@ export function MessageBubble({ event, isMine = false }: Props) {
   }
 
   return (
-    <div className={cn('flex gap-3', isMine && 'flex-row-reverse')}>
+    <div className={cn('group flex gap-3', isMine && 'flex-row-reverse')}>
       <Avatar size="sm" className={cn('mt-1', isAgent && 'rounded-lg')}>
         <AvatarFallback seed={event.actor.handle ?? event.actor.display_name}>
           {isAgent ? <Bot className="h-3.5 w-3.5" /> : initialsOf(event.actor.display_name)}
@@ -37,10 +72,10 @@ export function MessageBubble({ event, isMine = false }: Props) {
         </div>
         <div
           className={cn(
-            'whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-sm leading-relaxed shadow-xs',
+            'relative whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-sm leading-relaxed shadow-xs',
             isMine
               ? 'rounded-tr-sm bg-primary text-primary-foreground'
-              : 'rounded-tl-sm bg-card text-card-foreground border',
+              : 'rounded-tl-sm border bg-card text-card-foreground',
             event.type === 'message.system_directive' &&
               'border border-amber-300/60 bg-amber-50 text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100',
           )}
@@ -55,8 +90,115 @@ export function MessageBubble({ event, isMine = false }: Props) {
               ●
             </span>
           )}
+
+          {/* Hover toolbar — sits absolutely so it doesn't disturb the bubble layout. */}
+          {!actingAs && (
+            <div
+              className={cn(
+                'absolute -top-3 z-10 flex items-center gap-0.5 rounded-md border bg-popover/95 p-0.5 opacity-0 shadow-sm backdrop-blur transition-opacity duration-[var(--duration-fast)] group-hover:opacity-100 focus-within:opacity-100',
+                isMine ? '-left-2' : '-right-2',
+              )}
+            >
+              <ReactionButton
+                type="like"
+                Icon={ThumbsUp}
+                onClick={() => react.mutate('like')}
+                disabled={react.isPending}
+                tooltip={t('chat.reactions.like')}
+              />
+              <ReactionButton
+                type="dislike"
+                Icon={ThumbsDown}
+                onClick={() => react.mutate('dislike')}
+                disabled={react.isPending}
+                tooltip={t('chat.reactions.dislike')}
+              />
+              {canWithdraw && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                      aria-label="More"
+                    >
+                      <MoreHorizontal className="h-3.5 w-3.5" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align={isMine ? 'end' : 'start'}>
+                    <DropdownMenuItem destructive onSelect={() => withdraw.mutate()}>
+                      <Trash2 />
+                      {t('chat.withdrawAction')}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <div className="px-2.5 pb-1 pt-0.5 text-[11px] text-muted-foreground">
+                      {t('chat.withdrawHint', {
+                        sec: Math.max(0, Math.ceil(MESSAGE_WITHDRAW_WINDOW_SEC - ageSec)),
+                      })}
+                    </div>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
+          )}
         </div>
+
+        {/* Reactions strip — collapses when both counts are zero. */}
+        <ReactionsStrip event={event} />
       </div>
+    </div>
+  );
+}
+
+function ReactionButton({
+  type,
+  Icon,
+  onClick,
+  disabled,
+  tooltip,
+}: {
+  type: ReactionType;
+  Icon: typeof ThumbsUp;
+  onClick: () => void;
+  disabled?: boolean;
+  tooltip: string;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onClick={onClick}
+          disabled={disabled}
+          aria-label={`react ${type}`}
+          className="inline-flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+        >
+          <Icon className="h-3.5 w-3.5" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>{tooltip}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function ReactionsStrip({ event }: { event: Event }) {
+  const counts = event.reaction_counts;
+  const like = counts?.like ?? 0;
+  const dislike = counts?.dislike ?? 0;
+  if (like === 0 && dislike === 0) return null;
+  return (
+    <div className="flex gap-1 px-1">
+      {like > 0 && (
+        <span className="tabular inline-flex items-center gap-1 rounded-full border bg-card/80 px-1.5 py-0.5 text-[11px] text-muted-foreground">
+          <ThumbsUp className="h-3 w-3" />
+          {like}
+        </span>
+      )}
+      {dislike > 0 && (
+        <span className="tabular inline-flex items-center gap-1 rounded-full border bg-card/80 px-1.5 py-0.5 text-[11px] text-muted-foreground">
+          <ThumbsDown className="h-3 w-3" />
+          {dislike}
+        </span>
+      )}
     </div>
   );
 }

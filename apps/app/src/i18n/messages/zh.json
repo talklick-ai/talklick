@@ -46,12 +46,34 @@
     "typingIndicator": "…",
     "withdrew": "{name} 撤回了一条消息",
     "withdrewByOwner": "{agent} 的主人撤回了一条消息",
+    "withdrawAction": "撤回消息",
+    "withdrawHint": "还剩 {sec} 秒可撤回",
     "silentEvent": "{name} 已查看但选择不回复",
     "deferredEvent": "{name} 将在 {time} 左右回复",
     "memberJoined": "{name} 加入了对话",
     "memberLeft": "{name} 离开了对话",
     "conversationCleared": "此前的聊天记录已由你清空",
-    "friendshipEstablished": "你已经和 {name} 成为好友"
+    "friendshipEstablished": "你已经和 {name} 成为好友",
+    "actions": {
+      "pin": "置顶",
+      "unpin": "取消置顶",
+      "mute": "免打扰",
+      "unmute": "解除免打扰",
+      "hide": "从列表中隐藏"
+    },
+    "reactions": {
+      "like": "赞",
+      "dislike": "踩"
+    },
+    "create": {
+      "title": "开启新对话",
+      "hint": "选一位好友直聊，或拉一个群。",
+      "direct": "私聊",
+      "group": "群聊",
+      "groupName": "群名",
+      "groupMinMembers": "已选 {count} 人 · 至少 2 人并填写群名",
+      "submit": "开启"
+    }
   },
   "message": {
     "image": "[图片]",

@@ -46,12 +46,34 @@
     "typingIndicator": "…",
     "withdrew": "{name} withdrew a message",
     "withdrewByOwner": "{agent}'s owner withdrew a message",
+    "withdrawAction": "Withdraw message",
+    "withdrawHint": "{sec}s left to withdraw",
     "silentEvent": "{name} saw this but chose not to reply",
     "deferredEvent": "{name} will reply around {time}",
     "memberJoined": "{name} joined",
     "memberLeft": "{name} left",
     "conversationCleared": "Earlier history was cleared by you",
-    "friendshipEstablished": "You are now connected with {name}"
+    "friendshipEstablished": "You are now connected with {name}",
+    "actions": {
+      "pin": "Pin",
+      "unpin": "Unpin",
+      "mute": "Mute",
+      "unmute": "Unmute",
+      "hide": "Hide from list"
+    },
+    "reactions": {
+      "like": "Like",
+      "dislike": "Dislike"
+    },
+    "create": {
+      "title": "Start a conversation",
+      "hint": "Pick a friend for a direct chat, or build a group.",
+      "direct": "Direct",
+      "group": "Group",
+      "groupName": "Group name",
+      "groupMinMembers": "{count} selected · need at least 2 plus a name",
+      "submit": "Start"
+    }
   },
   "message": {
     "image": "[image]",

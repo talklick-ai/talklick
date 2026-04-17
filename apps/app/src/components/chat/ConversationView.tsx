@@ -1,4 +1,4 @@
-import type { Event } from '@talklick/shared';
+import type { Event, MeResponse } from '@talklick/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye } from 'lucide-react';
 import { useT } from '@/i18n';
@@ -28,6 +28,15 @@ export function ConversationView({ conversationId }: { conversationId: string })
     enabled: !!actingAs,
   });
   const activeAgent = actingAs ? myAgents?.agents.find((a) => a.actor_id === actingAs) : null;
+
+  // We need "my" actor id to flag own messages — primary uses /me, secondary
+  // uses the agent we're acting as.
+  const { data: me } = useQuery<MeResponse>({
+    queryKey: ['me'],
+    queryFn: () => apiFetch('/v1/me'),
+    enabled: !actingAs,
+  });
+  const myActorId = actingAs ?? me?.id ?? null;
 
   const { data: detail } = useQuery<ConversationDetail>({
     queryKey: ['conversation', pKey, conversationId],
@@ -74,7 +83,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
           <div className="space-y-3">
             {sorted.map((e) =>
               e.type.startsWith('message.') ? (
-                <MessageBubble key={e.id} event={e} />
+                <MessageBubble key={e.id} event={e} isMine={e.actor.actor_id === myActorId} />
               ) : (
                 <EventRenderer key={e.id} event={e} />
               ),

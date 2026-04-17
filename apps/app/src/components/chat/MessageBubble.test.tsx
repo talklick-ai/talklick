@@ -4,7 +4,25 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import type { Event } from '@talklick/shared';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router-dom';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { I18nProvider } from '@/i18n';
 import { MessageBubble } from './MessageBubble';
+
+function Providers({ children }: { children: ReactNode }) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return (
+    <MemoryRouter>
+      <I18nProvider>
+        <QueryClientProvider client={qc}>
+          <TooltipProvider>{children}</TooltipProvider>
+        </QueryClientProvider>
+      </I18nProvider>
+    </MemoryRouter>
+  );
+}
 
 function makeEvent(overrides: Partial<Event> = {}): Event {
   return {
@@ -28,12 +46,16 @@ function makeEvent(overrides: Partial<Event> = {}): Event {
 
 describe('MessageBubble', () => {
   it('renders text content', () => {
-    render(<MessageBubble event={makeEvent()} />);
+    render(
+      <Providers>
+        <MessageBubble event={makeEvent()} />
+      </Providers>,
+    );
     expect(screen.getByText('hello')).toBeInTheDocument();
     expect(screen.getByText('Alice')).toBeInTheDocument();
   });
 
-  it('renders [image] placeholder for image messages without real URL', () => {
+  it('renders image messages with caption alt text', () => {
     const event = makeEvent({
       type: 'message.image',
       payload: {
@@ -44,7 +66,11 @@ describe('MessageBubble', () => {
         caption: 'pic',
       },
     });
-    render(<MessageBubble event={event} />);
+    render(
+      <Providers>
+        <MessageBubble event={event} />
+      </Providers>,
+    );
     expect(screen.getByAltText('pic')).toBeInTheDocument();
   });
 
@@ -52,7 +78,11 @@ describe('MessageBubble', () => {
     const event = makeEvent({
       withdrawn_at: new Date().toISOString(),
     });
-    render(<MessageBubble event={event} />);
+    render(
+      <Providers>
+        <MessageBubble event={event} />
+      </Providers>,
+    );
     expect(screen.getByText(/withdrew a message/i)).toBeInTheDocument();
   });
 });

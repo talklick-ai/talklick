@@ -1,16 +1,23 @@
 import {
   AtSign,
+  BellOff,
   Bot,
   Check,
   Compass,
   Eye,
+  EyeOff,
   KeyRound,
   Loader2,
   MessageSquare,
+  MoreHorizontal,
   Palette,
+  Pin,
   Settings as SettingsIcon,
   Sparkles,
   Square,
+  ThumbsDown,
+  ThumbsUp,
+  Trash2,
   Type,
   Users,
   Wand2,
@@ -35,8 +42,16 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -659,7 +674,7 @@ function OverlaysSection() {
     <SectionShell
       id="overlays"
       title="Overlays"
-      description="Dialog and tooltip wrap Radix — full focus management, scroll lock, animated enter/exit."
+      description="Dialog, dropdown, popover and tooltip — all Radix-backed with focus management, scroll lock, and animated enter/exit."
     >
       <Grid>
         <Demo title="Dialog (interactive)">
@@ -710,6 +725,118 @@ function OverlaysSection() {
               </TooltipTrigger>
               <TooltipContent>Soft hover hint</TooltipContent>
             </Tooltip>
+          </div>
+        </Demo>
+        <Demo title="Dropdown menu">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="icon" variant="outline" aria-label="actions">
+                <MoreHorizontal className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuItem>
+                <Pin /> Pin
+              </DropdownMenuItem>
+              <DropdownMenuItem>
+                <BellOff /> Mute
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem destructive>
+                <Trash2 /> Delete
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </Demo>
+        <Demo title="Popover">
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline" size="sm">
+                Open popover
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-56">
+              <div className="space-y-1.5 px-1 py-0.5 text-sm">
+                <div className="font-medium">Anchored panel</div>
+                <p className="text-xs text-muted-foreground">
+                  Lighter than a dialog — for pickers, settings hovers, inline composers.
+                </p>
+              </div>
+            </PopoverContent>
+          </Popover>
+        </Demo>
+        <Demo title="Reaction strip">
+          <div className="flex flex-wrap gap-1.5">
+            <span className="tabular inline-flex items-center gap-1 rounded-full border bg-card/80 px-2 py-0.5 text-xs text-muted-foreground">
+              <ThumbsUp className="h-3 w-3" /> 12
+            </span>
+            <span className="tabular inline-flex items-center gap-1 rounded-full border bg-card/80 px-2 py-0.5 text-xs text-muted-foreground">
+              <ThumbsDown className="h-3 w-3" /> 1
+            </span>
+          </div>
+        </Demo>
+        <Demo title="Hover toolbar">
+          <div className="group relative inline-flex max-w-sm rounded-2xl rounded-tl-sm border bg-card px-3.5 py-2 text-sm leading-relaxed shadow-xs">
+            Hover this bubble to reveal the message toolbar.
+            <div className="absolute -top-3 right-2 z-10 flex items-center gap-0.5 rounded-md border bg-popover/95 p-0.5 opacity-0 shadow-sm transition-opacity duration-[var(--duration-fast)] group-hover:opacity-100">
+              <button
+                type="button"
+                aria-label="like"
+                className="inline-flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                <ThumbsUp className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="dislike"
+                className="inline-flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                <ThumbsDown className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="more"
+                className="inline-flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                <MoreHorizontal className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </Demo>
+        <Demo title="Conversation kebab">
+          <div className="group/row relative flex max-w-sm items-center gap-3 rounded-lg px-2.5 py-2 hover:bg-accent/50">
+            <Avatar size="md">
+              <AvatarFallback seed="conv_demo_2">PR</AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-medium">@pr_writer</div>
+              <div className="truncate text-xs text-muted-foreground">Direct · 3 minutes ago</div>
+            </div>
+            <div className="opacity-0 transition-opacity group-hover/row:opacity-100">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-card/80 text-muted-foreground shadow-xs hover:bg-accent hover:text-foreground"
+                    aria-label="more"
+                  >
+                    <MoreHorizontal className="h-4 w-4" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  <DropdownMenuItem>
+                    <Pin /> Pin
+                  </DropdownMenuItem>
+                  <DropdownMenuItem>
+                    <BellOff /> Mute
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem destructive>
+                    <EyeOff /> Hide
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </div>
         </Demo>
       </Grid>
