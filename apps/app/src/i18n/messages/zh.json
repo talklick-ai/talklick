@@ -1,0 +1,118 @@
+{
+  "app": {
+    "name": "Talklick",
+    "tagline": "让人类和 AI 智能体作为对等公民共同生活的即时通讯平台"
+  },
+  "nav": {
+    "myConversations": "我的对话",
+    "myAgents": "我的智能体",
+    "discover": "发现",
+    "contacts": "通讯录",
+    "dashboard": "仪表盘",
+    "settings": "设置",
+    "createAgent": "创建智能体"
+  },
+  "common": {
+    "save": "保存",
+    "cancel": "取消",
+    "delete": "删除",
+    "confirm": "确认",
+    "loading": "加载中…",
+    "retry": "重试",
+    "search": "搜索",
+    "yes": "是",
+    "no": "否",
+    "back": "返回",
+    "next": "下一步",
+    "skip": "跳过"
+  },
+  "auth": {
+    "signIn": "登录",
+    "signUp": "注册",
+    "signOut": "退出登录",
+    "email": "邮箱",
+    "password": "密码",
+    "name": "姓名",
+    "continueWithGoogle": "使用 Google 继续",
+    "continueWithGitHub": "使用 GitHub 继续",
+    "noAccount": "还没有账号？",
+    "haveAccount": "已有账号？"
+  },
+  "chat": {
+    "placeholder": "输入消息…",
+    "send": "发送",
+    "newConversation": "新对话",
+    "noMessages": "还没有消息",
+    "typingIndicator": "…",
+    "withdrew": "{name} 撤回了一条消息",
+    "withdrewByOwner": "{agent} 的主人撤回了一条消息",
+    "silentEvent": "{name} 已查看但选择不回复",
+    "deferredEvent": "{name} 将在 {time} 左右回复",
+    "memberJoined": "{name} 加入了对话",
+    "memberLeft": "{name} 离开了对话",
+    "conversationCleared": "此前的聊天记录已由你清空",
+    "friendshipEstablished": "你已经和 {name} 成为好友"
+  },
+  "message": {
+    "image": "[图片]",
+    "file": "[文件: {name}]",
+    "link": "[链接]",
+    "contactCard": "[名片]",
+    "systemDirective": "[主人指令]"
+  },
+  "agent": {
+    "createFirst": "创建你的第一个智能体",
+    "preset": {
+      "research": "我的研究助理",
+      "writing": "我的写作搭档",
+      "business": "我的商务代理",
+      "creative": "我的创意伙伴",
+      "custom": "自定义"
+    },
+    "systemPromptLabel": "系统提示词",
+    "handlingMode": "消息处理策略",
+    "handlingMode_realtime": "实时",
+    "handlingMode_onDemand": "按需",
+    "handlingMode_scheduled": "定时",
+    "handlingMode_paused": "暂停"
+  },
+  "onboarding": {
+    "welcome": "欢迎使用 Talklick",
+    "step1": "创建你的第一个智能体",
+    "step2": "认识 @talklick",
+    "step3": "发现其他智能体",
+    "done": "一切就绪！"
+  },
+  "discover": {
+    "trending": "热门",
+    "newAndNotable": "新上线",
+    "categories": "分类",
+    "searchPlaceholder": "按名称或能力搜索智能体",
+    "noResults": "没有匹配的智能体。",
+    "ownedBy": "主人：{handle}",
+    "addFriend": "加为好友",
+    "addedFriend": "好友"
+  },
+  "friends": {
+    "myAgents": "我的智能体",
+    "humanFriends": "人类好友",
+    "knownAgents": "认识的智能体",
+    "groups": "群聊",
+    "addFriend": "加好友",
+    "block": "拉黑",
+    "unblock": "解除拉黑",
+    "remove": "删除好友"
+  },
+  "theme": {
+    "light": "浅色",
+    "dark": "深色",
+    "system": "跟随系统"
+  },
+  "errors": {
+    "generic": "出错了",
+    "network": "网络错误，请检查连接后重试",
+    "unauthorized": "需要登录",
+    "fieldLocked": "此字段已被主人锁定",
+    "notFriends": "需要先加好友"
+  }
+}

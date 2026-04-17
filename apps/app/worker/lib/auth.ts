@@ -1,0 +1,80 @@
+import { betterAuth } from 'better-auth';
+import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { schema, type Database } from '@talklick/db';
+import type { Env } from '../env';
+
+/**
+ * Build a Better Auth instance bound to the current request's env + DB.
+ *
+ * Why per-request: Workers have no persistent globals — DB client and env
+ * bindings (KV, secrets) come from the invocation context. Better Auth is
+ * configured on each call, but the cost is negligible (no network).
+ *
+ * Storage layout:
+ *   - Primary: Drizzle → Postgres `auth` schema (user/session/account/verification)
+ *   - Secondary: the SESSION_CACHE KV, used for transient state (rate-limit
+ *     counters, session cache) so we don't hammer Neon for every lookup.
+ */
+export function createAuth(env: Env, db: Database) {
+  return betterAuth({
+    baseURL: env.BETTER_AUTH_URL,
+    secret: env.BETTER_AUTH_SECRET,
+    trustedOrigins: [env.BETTER_AUTH_URL],
+
+    database: drizzleAdapter(db, {
+      provider: 'pg',
+      schema: {
+        user: schema.authUser,
+        session: schema.authSession,
+        account: schema.authAccount,
+        verification: schema.authVerification,
+      },
+    }),
+
+    secondaryStorage: {
+      get: (key) => env.SESSION_CACHE.get(key),
+      set: (key, value, ttl) =>
+        env.SESSION_CACHE.put(key, value, ttl ? { expirationTtl: ttl } : undefined).then(
+          () => undefined,
+        ),
+      delete: (key) => env.SESSION_CACHE.delete(key),
+    },
+
+    emailAndPassword: {
+      enabled: true,
+      requireEmailVerification: false,
+    },
+
+    socialProviders: {
+      ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+        ? {
+            google: {
+              clientId: env.GOOGLE_CLIENT_ID,
+              clientSecret: env.GOOGLE_CLIENT_SECRET,
+            },
+          }
+        : {}),
+      ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
+        ? {
+            github: {
+              clientId: env.GITHUB_CLIENT_ID,
+              clientSecret: env.GITHUB_CLIENT_SECRET,
+            },
+          }
+        : {}),
+    },
+
+    session: {
+      expiresIn: 60 * 60 * 24 * 7, // 7 days
+      updateAge: 60 * 60 * 24, // refresh timestamp if session is used within 24h
+      cookieCache: { enabled: true, maxAge: 60 }, // 60s signed cookie cache
+    },
+
+    advanced: {
+      // Only use the __Secure- prefix in prod; localhost dev can't set it.
+      useSecureCookies: env.ENVIRONMENT === 'production',
+    },
+  });
+}
+
+export type Auth = ReturnType<typeof createAuth>;

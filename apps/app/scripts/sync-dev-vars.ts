@@ -1,0 +1,50 @@
+#!/usr/bin/env tsx
+/**
+ * Mirror secrets from the monorepo's root `.env.local` into `apps/app/.dev.vars`
+ * so Wrangler's dev server can bind them as Worker env vars. Runs before
+ * `vite dev` — keeps a single source of truth.
+ */
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT_ENV = resolve(HERE, '../../../.env.local');
+const DEV_VARS = resolve(HERE, '../.dev.vars');
+
+const REQUIRED = [
+  'DATABASE_URL',
+  'DATABASE_URL_UNPOOLED',
+  'BETTER_AUTH_SECRET',
+  'BETTER_AUTH_URL',
+  'ELECTRIC_SOURCE_ID',
+  'ELECTRIC_SOURCE_SECRET',
+] as const;
+
+const OPTIONAL = [
+  'GOOGLE_CLIENT_ID',
+  'GOOGLE_CLIENT_SECRET',
+  'GITHUB_CLIENT_ID',
+  'GITHUB_CLIENT_SECRET',
+] as const;
+
+const env = Object.fromEntries(
+  readFileSync(ROOT_ENV, 'utf8')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'))
+    .map((line) => {
+      const eq = line.indexOf('=');
+      return [line.slice(0, eq), line.slice(eq + 1)];
+    }),
+);
+
+const missing = REQUIRED.filter((k) => !env[k]);
+if (missing.length) {
+  console.error(`[sync-dev-vars] Missing in .env.local: ${missing.join(', ')}`);
+  process.exit(1);
+}
+
+const keys = [...REQUIRED, ...OPTIONAL.filter((k) => env[k])];
+writeFileSync(DEV_VARS, keys.map((k) => `${k}=${env[k]}`).join('\n') + '\n');
+console.log(`[sync-dev-vars] Wrote ${keys.length} vars → apps/app/.dev.vars`);

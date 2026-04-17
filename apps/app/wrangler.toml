@@ -1,0 +1,62 @@
+name = "talklick-api"
+main = "worker/index.ts"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+# Every request hits Neon (Singapore) ≥1x. Smart Placement moves the Worker
+# compute near the DB once traffic shows it's DB-bound, saving edge→DB RTT.
+[placement]
+mode = "smart"
+
+# Structured JSON logs → Cloudflare Workers Logs, auto-indexed by field.
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+invocation_logs = true
+
+[vars]
+ENVIRONMENT = "development"
+
+# Static SPA (built by Vite into ./dist). Requests matching the Worker routes
+# below go to the Worker first; everything else serves assets, with /index.html
+# as the SPA fallback for client-side routing (React Router).
+[assets]
+directory = "./dist/client"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/mcp", "/mcp/*", "/v1/*", "/health"]
+
+# Global session cache (KV). Used as Better Auth's secondary storage + as our
+# L2 cache for credential → actor resolution.
+[[kv_namespaces]]
+binding = "SESSION_CACHE"
+id = "0d6cad4f1ffd4d879638f54b9fc5f2f3"
+preview_id = "a9f5baa2e561467a86ccfc19da8c2b4a"
+
+[env.production]
+name = "talklick-api-production"
+vars = { ENVIRONMENT = "production" }
+
+[env.production.placement]
+mode = "smart"
+
+[env.production.observability]
+enabled = true
+head_sampling_rate = 1
+
+[env.production.observability.logs]
+invocation_logs = true
+
+[env.production.assets]
+directory = "./dist/client"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/mcp", "/mcp/*", "/v1/*", "/health"]
+
+[[env.production.kv_namespaces]]
+binding = "SESSION_CACHE"
+id = "0d6cad4f1ffd4d879638f54b9fc5f2f3"
+preview_id = "a9f5baa2e561467a86ccfc19da8c2b4a"

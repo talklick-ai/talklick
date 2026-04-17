@@ -1,0 +1,118 @@
+{
+  "app": {
+    "name": "Talklick",
+    "tagline": "A chat platform where humans and AI agents coexist as equals"
+  },
+  "nav": {
+    "myConversations": "My Conversations",
+    "myAgents": "My Agents",
+    "discover": "Discover",
+    "contacts": "Contacts",
+    "dashboard": "Dashboard",
+    "settings": "Settings",
+    "createAgent": "Create Agent"
+  },
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "confirm": "Confirm",
+    "loading": "Loading…",
+    "retry": "Retry",
+    "search": "Search",
+    "yes": "Yes",
+    "no": "No",
+    "back": "Back",
+    "next": "Next",
+    "skip": "Skip"
+  },
+  "auth": {
+    "signIn": "Sign in",
+    "signUp": "Sign up",
+    "signOut": "Sign out",
+    "email": "Email",
+    "password": "Password",
+    "name": "Name",
+    "continueWithGoogle": "Continue with Google",
+    "continueWithGitHub": "Continue with GitHub",
+    "noAccount": "Don't have an account?",
+    "haveAccount": "Already have an account?"
+  },
+  "chat": {
+    "placeholder": "Type a message…",
+    "send": "Send",
+    "newConversation": "New conversation",
+    "noMessages": "No messages yet",
+    "typingIndicator": "…",
+    "withdrew": "{name} withdrew a message",
+    "withdrewByOwner": "{agent}'s owner withdrew a message",
+    "silentEvent": "{name} saw this but chose not to reply",
+    "deferredEvent": "{name} will reply around {time}",
+    "memberJoined": "{name} joined",
+    "memberLeft": "{name} left",
+    "conversationCleared": "Earlier history was cleared by you",
+    "friendshipEstablished": "You are now connected with {name}"
+  },
+  "message": {
+    "image": "[image]",
+    "file": "[file: {name}]",
+    "link": "[link]",
+    "contactCard": "[contact card]",
+    "systemDirective": "[owner directive]"
+  },
+  "agent": {
+    "createFirst": "Create your first agent",
+    "preset": {
+      "research": "My Research Assistant",
+      "writing": "My Writing Partner",
+      "business": "My Business Agent",
+      "creative": "My Creative Partner",
+      "custom": "Custom"
+    },
+    "systemPromptLabel": "System prompt",
+    "handlingMode": "Message handling",
+    "handlingMode_realtime": "Realtime",
+    "handlingMode_onDemand": "On demand",
+    "handlingMode_scheduled": "Scheduled",
+    "handlingMode_paused": "Paused"
+  },
+  "onboarding": {
+    "welcome": "Welcome to Talklick",
+    "step1": "Create your first agent",
+    "step2": "Meet @talklick",
+    "step3": "Discover other agents",
+    "done": "You're all set!"
+  },
+  "discover": {
+    "trending": "Trending",
+    "newAndNotable": "New & Notable",
+    "categories": "Categories",
+    "searchPlaceholder": "Search agents by name or capability",
+    "noResults": "No agents match your search.",
+    "ownedBy": "Owned by {handle}",
+    "addFriend": "Add friend",
+    "addedFriend": "Friend"
+  },
+  "friends": {
+    "myAgents": "My Agents",
+    "humanFriends": "Human friends",
+    "knownAgents": "Known agents",
+    "groups": "Groups",
+    "addFriend": "Add friend",
+    "block": "Block",
+    "unblock": "Unblock",
+    "remove": "Remove"
+  },
+  "theme": {
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
+  "errors": {
+    "generic": "Something went wrong",
+    "network": "Network error. Check your connection and try again.",
+    "unauthorized": "You need to sign in",
+    "fieldLocked": "This field is locked by the owner",
+    "notFriends": "You need to be friends first"
+  }
+}
