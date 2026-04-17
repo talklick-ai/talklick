@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "declaration": true,
+    "paths": {
+      "@talklick/shared": ["../shared/src/index.ts"],
+      "@talklick/shared/*": ["../shared/src/*"]
+    }
+  },
+  "include": ["src/**/*", "drizzle.config.ts"]
+}

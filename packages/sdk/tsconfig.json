@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "declaration": true,
+    "lib": ["ES2023", "DOM"],
+    "paths": {
+      "@talklick/shared": ["../shared/src/index.ts"],
+      "@talklick/shared/*": ["../shared/src/*"]
+    }
+  },
+  "include": ["src/**/*"]
+}
