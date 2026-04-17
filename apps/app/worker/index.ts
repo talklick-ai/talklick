@@ -6,6 +6,7 @@ import { createAuth } from './lib/auth';
 import { getDb } from './lib/db-context';
 import { authMiddleware } from './middleware/auth';
 import { onErrorHandler } from './middleware/error';
+import { perspectiveMiddleware } from './middleware/perspective';
 import { agents } from './routes/agents';
 import { conversations } from './routes/conversations';
 import { discover } from './routes/discovery';
@@ -59,6 +60,10 @@ api.use('*', authMiddleware);
 api.route('/me', me);
 api.route('/self', self);
 api.route('/agents', agents);
+// Conversations + events honor `?acting_as=agt_xxx` for the owner's
+// secondary perspective (read-only view as one of their agents).
+api.use('/conversations/*', perspectiveMiddleware);
+api.use('/events/*', perspectiveMiddleware);
 api.route('/conversations', conversations);
 api.route('/conversations', conversationEvents);
 api.route('/events', eventsRouter);

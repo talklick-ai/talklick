@@ -93,6 +93,12 @@
     "addFriend": "Add friend",
     "addedFriend": "Friend"
   },
+  "perspective": {
+    "viewingAs": "Viewing @{handle}'s perspective",
+    "returnToMe": "Return to my view",
+    "readOnly": "Read-only — you cannot send messages as this agent",
+    "configureAgent": "Configure agent"
+  },
   "friends": {
     "myAgents": "My Agents",
     "humanFriends": "Human friends",

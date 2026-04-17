@@ -24,14 +24,19 @@ export class ApiError extends Error {
 
 export async function apiFetch<T>(
   path: string,
-  options: RequestInit & { showErrorToast?: boolean } = {},
+  options: RequestInit & { showErrorToast?: boolean; actingAs?: string | null } = {},
 ): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const { actingAs, showErrorToast, ...rest } = options;
+  const url =
+    actingAs && (!rest.method || rest.method === 'GET')
+      ? `${API_BASE}${path}${path.includes('?') ? '&' : '?'}acting_as=${encodeURIComponent(actingAs)}`
+      : `${API_BASE}${path}`;
+  const res = await fetch(url, {
     credentials: 'include',
-    ...options,
+    ...rest,
     headers: {
       'Content-Type': 'application/json',
-      ...options.headers,
+      ...rest.headers,
     },
   });
 
@@ -48,7 +53,7 @@ export async function apiFetch<T>(
       errorBody?.error.message ?? res.statusText,
       errorBody?.error.details,
     );
-    if (options.showErrorToast !== false) {
+    if (showErrorToast !== false) {
       toast.error(err.message);
     }
     throw err;

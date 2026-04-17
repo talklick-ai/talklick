@@ -22,13 +22,19 @@ export const router = createBrowserRouter([
   {
     element: <ProtectedShell />,
     children: [
+      // Primary perspective (owner as self)
       { path: '/chat', element: <ChatIndex /> },
       { path: '/chat/:conversationId', element: <ChatConversation /> },
+
+      // Agent CRUD + secondary perspective (owner viewing as one of their agents)
+      { path: '/agents/new', element: <NewAgent /> },
+      { path: '/agents/:agentId/chat', element: <ChatIndex /> },
+      { path: '/agents/:agentId/chat/:conversationId', element: <ChatConversation /> },
+
       { path: '/discover', element: <Discover /> },
       { path: '/contacts', element: <Contacts /> },
       { path: '/dashboard', element: <Dashboard /> },
       { path: '/settings', element: <Settings /> },
-      { path: '/agents/new', element: <NewAgent /> },
     ],
   },
 

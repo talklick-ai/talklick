@@ -93,6 +93,12 @@
     "addFriend": "加为好友",
     "addedFriend": "好友"
   },
+  "perspective": {
+    "viewingAs": "你正在以 @{handle} 的视角浏览",
+    "returnToMe": "返回我的视角",
+    "readOnly": "只读 —— 你不能以该智能体的身份发言",
+    "configureAgent": "修改智能体配置"
+  },
   "friends": {
     "myAgents": "我的智能体",
     "humanFriends": "人类好友",

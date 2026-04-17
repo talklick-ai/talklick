@@ -1,7 +1,9 @@
 import type { Event } from '@talklick/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Eye } from 'lucide-react';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
+import { perspectiveKey, usePerspective } from '@/lib/perspective';
 import { Composer } from './Composer';
 import { EventRenderer } from './EventRenderer';
 import { MessageBubble } from './MessageBubble';
@@ -16,15 +18,17 @@ interface ConversationDetail {
 export function ConversationView({ conversationId }: { conversationId: string }) {
   const t = useT();
   const qc = useQueryClient();
+  const { actingAs } = usePerspective();
+  const pKey = perspectiveKey(actingAs);
 
   const { data: detail } = useQuery<ConversationDetail>({
-    queryKey: ['conversation', conversationId],
-    queryFn: () => apiFetch(`/v1/conversations/${conversationId}`),
+    queryKey: ['conversation', pKey, conversationId],
+    queryFn: () => apiFetch(`/v1/conversations/${conversationId}`, { actingAs }),
   });
 
   const { data: eventData, isLoading } = useQuery<{ events: Event[] }>({
-    queryKey: ['events', conversationId],
-    queryFn: () => apiFetch(`/v1/conversations/${conversationId}/events?limit=50`),
+    queryKey: ['events', pKey, conversationId],
+    queryFn: () => apiFetch(`/v1/conversations/${conversationId}/events?limit=50`, { actingAs }),
   });
 
   const send = useMutation({
@@ -37,7 +41,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
           client_id: crypto.randomUUID(),
         }),
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['events', conversationId] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['events', pKey, conversationId] }),
   });
 
   const events = eventData?.events ?? [];
@@ -71,7 +75,14 @@ export function ConversationView({ conversationId }: { conversationId: string })
         )}
       </div>
 
-      <Composer onSend={(content) => send.mutate(content)} disabled={send.isPending} />
+      {actingAs ? (
+        <div className="flex items-center gap-2 border-t bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
+          <Eye className="h-4 w-4" />
+          {t('perspective.readOnly')}
+        </div>
+      ) : (
+        <Composer onSend={(content) => send.mutate(content)} disabled={send.isPending} />
+      )}
     </div>
   );
 }

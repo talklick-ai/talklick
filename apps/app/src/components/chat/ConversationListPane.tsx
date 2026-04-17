@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { Input } from '@/components/ui/input';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
+import { perspectiveKey, usePerspective } from '@/lib/perspective';
 
 interface ConversationListItem {
   id: string;
@@ -18,11 +19,14 @@ interface ConversationListItem {
 
 export function ConversationListPane() {
   const t = useT();
+  const { actingAs } = usePerspective();
 
   const { data, isLoading } = useQuery<{ conversations: ConversationListItem[] }>({
-    queryKey: ['conversations'],
-    queryFn: () => apiFetch('/v1/conversations'),
+    queryKey: ['conversations', perspectiveKey(actingAs)],
+    queryFn: () => apiFetch('/v1/conversations', { actingAs }),
   });
+
+  const linkBase = actingAs ? `/agents/${actingAs}/chat` : '/chat';
 
   return (
     <div className="flex h-full w-80 flex-col border-r bg-muted/10">
@@ -42,7 +46,7 @@ export function ConversationListPane() {
           data.conversations.map((conv) => (
             <Link
               key={conv.id}
-              to={`/chat/${conv.id}`}
+              to={`${linkBase}/${conv.id}`}
               className="flex items-center gap-3 border-b border-border/50 px-3 py-3 transition-colors hover:bg-accent/50"
             >
               <div className="h-10 w-10 shrink-0 rounded-full bg-muted" aria-hidden />

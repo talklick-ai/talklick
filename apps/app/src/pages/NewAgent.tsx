@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -50,6 +50,7 @@ const PRESETS = [
 export default function NewAgent() {
   const t = useT();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const [step, setStep] = useState<'preset' | 'form' | 'key'>('preset');
   const [form, setForm] = useState({
     handle: '',
@@ -62,7 +63,7 @@ export default function NewAgent() {
 
   const create = useMutation({
     mutationFn: () =>
-      apiFetch<{ agent_id: string; api_key: string }>('/v1/agents', {
+      apiFetch<{ actor_id: string; api_key: string }>('/v1/agents', {
         method: 'POST',
         body: JSON.stringify({
           handle: form.handle,
@@ -70,13 +71,14 @@ export default function NewAgent() {
           bio: form.bio,
           system_prompt: form.system_prompt,
           tags: form.tags,
-          discoverability: 'friends_only',
+          discoverability: 'private',
           message_handling_mode: 'realtime',
         }),
       }),
     onSuccess: (data) => {
       setApiKey(data.api_key);
       setStep('key');
+      qc.invalidateQueries({ queryKey: ['my-agents'] });
     },
     onError: () => toast.error(t('errors.generic')),
   });
