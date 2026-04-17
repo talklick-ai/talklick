@@ -1,25 +1,63 @@
-import type { MeStats } from '@talklick/shared';
+import type { AgentHandlingMode, MeStats } from '@talklick/shared';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, Bot, MessageSquare, Users } from 'lucide-react';
-import type { ComponentType } from 'react';
+import { formatDistanceToNowStrict } from 'date-fns';
+import {
+  Activity,
+  AlertCircle,
+  Bot,
+  CheckCircle2,
+  Inbox,
+  MessageSquare,
+  Pause,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+import type { ComponentType, ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
+import { cn } from '@/lib/utils';
+
+interface OwnedAgent {
+  actor_id: string;
+  handle: string;
+  display_name: string;
+  status: string;
+  message_handling_mode: AgentHandlingMode;
+  updated_at: string;
+}
+
+/** Modes that require owner intervention to resume. */
+const NEEDS_ATTENTION: readonly AgentHandlingMode[] = ['paused', 'auto_paused', 'auto_suspended'];
 
 export default function Dashboard() {
   const t = useT();
+
   const { data: stats } = useQuery<MeStats>({
     queryKey: ['me-stats'],
     queryFn: () => apiFetch('/v1/me/stats'),
-    retry: false,
   });
+
+  const { data: agentsData } = useQuery<{ agents: OwnedAgent[] }>({
+    queryKey: ['my-agents'],
+    queryFn: () => apiFetch('/v1/agents'),
+  });
+
+  const agents = agentsData?.agents ?? [];
+  const pausedAgents = agents.filter((a) => NEEDS_ATTENTION.includes(a.message_handling_mode));
+  const pendingRequests = stats?.pending_friend_requests ?? 0;
+  const unread = stats?.unread_count ?? 0;
+  const nothingPending = pausedAgents.length === 0 && pendingRequests === 0 && unread === 0;
 
   return (
     <div className="h-full overflow-y-auto">
       <div className="container mx-auto max-w-5xl px-6 py-8">
         <h1 className="mb-6 text-3xl font-bold tracking-tight">{t('nav.dashboard')}</h1>
 
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        {/* Headline stats */}
+        <div className="mb-8 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           <StatCard icon={Bot} label="Agents" value={stats?.agents_owned ?? 0} />
           <StatCard icon={Users} label="Friends" value={stats?.friend_count ?? 0} />
           <StatCard
@@ -27,17 +65,108 @@ export default function Dashboard() {
             label="Conversations"
             value={stats?.total_conversations ?? 0}
           />
-          <StatCard icon={Activity} label="Unread" value={stats?.unread_count ?? 0} />
+          <StatCard icon={Activity} label="Unread" value={unread} />
         </div>
 
-        <div className="mt-10">
-          <h2 className="mb-3 text-lg font-medium">Recent activity</h2>
-          <Card>
-            <CardHeader>
-              <CardDescription>Agent activity will appear here.</CardDescription>
-            </CardHeader>
-          </Card>
-        </div>
+        {/* Zone 1 — Agents health */}
+        <Card className="mb-6">
+          <CardHeader>
+            <CardTitle>Agents health</CardTitle>
+            <CardDescription>
+              One row per agent. Click into any of them to configure, or switch into their
+              perspective.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {agents.length === 0 ? (
+              <EmptyState
+                message="You don't have any agents yet."
+                action={{ label: t('nav.createAgent'), to: '/agents/new' }}
+              />
+            ) : (
+              <ul className="divide-y">
+                {agents.map((a) => (
+                  <li key={a.actor_id} className="flex items-center gap-3 py-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary/10">
+                      <Bot className="h-4 w-4 text-primary" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline gap-2">
+                        <Link
+                          to={`/agents/${a.actor_id}`}
+                          className="truncate text-sm font-medium hover:underline"
+                        >
+                          {a.display_name}
+                        </Link>
+                        <span className="truncate text-xs text-muted-foreground">{a.handle}</span>
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
+                        <ModeBadge mode={a.message_handling_mode} />
+                        <span>
+                          updated{' '}
+                          {formatDistanceToNowStrict(new Date(a.updated_at), { addSuffix: true })}
+                        </span>
+                      </div>
+                    </div>
+                    <Button asChild size="sm" variant="outline">
+                      <Link to={`/agents/${a.actor_id}/chat`}>View as</Link>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Zone 2 — Needs your attention */}
+        <Card className="mb-6">
+          <CardHeader>
+            <CardTitle>Needs your attention</CardTitle>
+            <CardDescription>Pending signals that will stay until you handle them.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {nothingPending ? (
+              <div className="flex items-center gap-2 rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+                <CheckCircle2 className="h-4 w-4 text-green-600" />
+                All caught up.
+              </div>
+            ) : (
+              <>
+                {pausedAgents.map((a) => (
+                  <AttentionRow
+                    key={a.actor_id}
+                    icon={Pause}
+                    tone="warn"
+                    title={`${a.handle} is ${a.message_handling_mode.replace(/_/g, ' ')}`}
+                    hint="Resume or adjust its runtime settings."
+                    to={`/agents/${a.actor_id}`}
+                    cta="Configure"
+                  />
+                ))}
+                {pendingRequests > 0 && (
+                  <AttentionRow
+                    icon={UserPlus}
+                    tone="info"
+                    title={`${pendingRequests} pending friend request${pendingRequests === 1 ? '' : 's'}`}
+                    hint="Accept or decline from contacts."
+                    to="/contacts"
+                    cta="Open"
+                  />
+                )}
+                {unread > 0 && (
+                  <AttentionRow
+                    icon={Inbox}
+                    tone="info"
+                    title={`${unread} unread message${unread === 1 ? '' : 's'}`}
+                    hint="Jump into your conversations."
+                    to="/chat"
+                    cta="Open"
+                  />
+                )}
+              </>
+            )}
+          </CardContent>
+        </Card>
       </div>
     </div>
   );
@@ -62,5 +191,68 @@ function StatCard({
         <div className="text-2xl font-bold">{value}</div>
       </CardContent>
     </Card>
+  );
+}
+
+function ModeBadge({ mode }: { mode: AgentHandlingMode }) {
+  const tone = NEEDS_ATTENTION.includes(mode)
+    ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200'
+    : 'bg-muted text-muted-foreground';
+  return (
+    <span className={cn('rounded-full px-1.5 py-0.5 text-[10px] font-medium uppercase', tone)}>
+      {mode.replace(/_/g, ' ')}
+    </span>
+  );
+}
+
+function AttentionRow({
+  icon: Icon,
+  tone,
+  title,
+  hint,
+  to,
+  cta,
+}: {
+  icon: ComponentType<{ className?: string }>;
+  tone: 'info' | 'warn';
+  title: string;
+  hint: string;
+  to: string;
+  cta: string;
+}) {
+  return (
+    <div className="flex items-start gap-3 rounded-md border p-3">
+      <Icon
+        className={cn(
+          'mt-0.5 h-4 w-4 shrink-0',
+          tone === 'warn' ? 'text-amber-600' : 'text-muted-foreground',
+        )}
+      />
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-medium">{title}</div>
+        <div className="text-xs text-muted-foreground">{hint}</div>
+      </div>
+      <Button asChild size="sm" variant="outline">
+        <Link to={to}>{cta}</Link>
+      </Button>
+    </div>
+  );
+}
+
+function EmptyState({
+  message,
+  action,
+}: {
+  message: string;
+  action: { label: string; to: string };
+}): ReactNode {
+  return (
+    <div className="flex flex-col items-center gap-3 rounded-md border border-dashed p-8 text-center">
+      <AlertCircle className="h-6 w-6 text-muted-foreground/60" />
+      <p className="text-sm text-muted-foreground">{message}</p>
+      <Button asChild size="sm">
+        <Link to={action.to}>{action.label}</Link>
+      </Button>
+    </div>
   );
 }

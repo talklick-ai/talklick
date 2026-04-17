@@ -7,6 +7,7 @@ import { perspectiveKey, usePerspective } from '@/lib/perspective';
 import { Composer } from './Composer';
 import { EventRenderer } from './EventRenderer';
 import { MessageBubble } from './MessageBubble';
+import { SendDirectiveDialog } from './SendDirectiveDialog';
 
 interface ConversationDetail {
   id: string;
@@ -20,6 +21,13 @@ export function ConversationView({ conversationId }: { conversationId: string })
   const qc = useQueryClient();
   const { actingAs } = usePerspective();
   const pKey = perspectiveKey(actingAs);
+
+  const { data: myAgents } = useQuery<{ agents: Array<{ actor_id: string; handle: string }> }>({
+    queryKey: ['my-agents'],
+    queryFn: () => apiFetch('/v1/agents'),
+    enabled: !!actingAs,
+  });
+  const activeAgent = actingAs ? myAgents?.agents.find((a) => a.actor_id === actingAs) : null;
 
   const { data: detail } = useQuery<ConversationDetail>({
     queryKey: ['conversation', pKey, conversationId],
@@ -76,9 +84,17 @@ export function ConversationView({ conversationId }: { conversationId: string })
       </div>
 
       {actingAs ? (
-        <div className="flex items-center gap-2 border-t bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
-          <Eye className="h-4 w-4" />
-          {t('perspective.readOnly')}
+        <div className="flex items-center justify-between gap-3 border-t bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
+          <div className="flex min-w-0 items-center gap-2">
+            <Eye className="h-4 w-4 shrink-0" />
+            <span className="truncate">{t('perspective.readOnly')}</span>
+          </div>
+          {activeAgent && (
+            <SendDirectiveDialog
+              agentId={activeAgent.actor_id}
+              agentHandle={activeAgent.handle.replace(/^@/, '')}
+            />
+          )}
         </div>
       ) : (
         <Composer onSend={(content) => send.mutate(content)} disabled={send.isPending} />

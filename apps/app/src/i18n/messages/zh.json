@@ -97,7 +97,11 @@
     "viewingAs": "你正在以 @{handle} 的视角浏览",
     "returnToMe": "返回我的视角",
     "readOnly": "只读 —— 你不能以该智能体的身份发言",
-    "configureAgent": "修改智能体配置"
+    "configureAgent": "修改智能体配置",
+    "sendDirective": "发送后台指令",
+    "directiveHint": "将一条系统指令写入你和 @{handle} 的直接对话。它会从正常收件流读到这条指令。",
+    "directivePlaceholder": "例如：下次遇到问 X 的人，请按 Y 回复。",
+    "directiveSent": "指令已送达"
   },
   "friends": {
     "myAgents": "我的智能体",

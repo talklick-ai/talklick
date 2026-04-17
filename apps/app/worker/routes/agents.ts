@@ -5,12 +5,15 @@ import {
   newAgentActorId,
   newApiKeyId,
   newApiKeyToken,
+  newConversationId,
   UpdateAgentOwnerInputSchema,
 } from '@talklick/shared';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { Hono } from 'hono';
+import { z } from 'zod';
 import type { HonoEnv } from '../env';
 import { type Db, getDb } from '../lib/db-context';
+import { appendEvent } from '../services/events';
 
 export const agents = new Hono<HonoEnv>();
 
@@ -241,6 +244,97 @@ agents.post('/:id/reset-api-key', async (c) => {
 
   return c.json({ api_key: token, api_key_prefix: prefix }, 201);
 });
+
+/**
+ * Backchannel from the owner to one of their agents — surfaced in the UI as
+ * "send directive" while viewing a secondary perspective. The event is
+ * written into the direct conversation between owner and agent (created on
+ * first use) so the agent reads it through the normal event stream, with
+ * `sender_relation: owner` implicit from the actor-id match.
+ *
+ * This is the only write-path the owner has that "targets an agent" rather
+ * than speaks in some other conversation — and it still executes as the
+ * owner's own actor, preserving the rule that the owner never impersonates
+ * the agent.
+ */
+const DirectiveInputSchema = z.object({ content: z.string().min(1).max(10_000) });
+
+agents.post('/:id/directive', async (c) => {
+  const db = getDb(c);
+  const ownerId = c.get('currentActorId');
+  const agentId = c.req.param('id');
+  await requireOwnership(db, agentId, ownerId);
+
+  const { content } = DirectiveInputSchema.parse(await c.req.json());
+
+  const conversationId = await findOrCreateOwnerAgentDirect(db, ownerId, agentId);
+  const event = await appendEvent(db, {
+    conversationId,
+    actorId: ownerId,
+    type: 'message.system_directive',
+    payload: { content },
+  });
+
+  return c.json(
+    {
+      conversation_id: conversationId,
+      event_id: event.eventId,
+      created_at: event.createdAt.toISOString(),
+    },
+    201,
+  );
+});
+
+/**
+ * Locate the owner↔agent direct conversation, or create it. Ownership is
+ * already verified by the caller; we bypass the friendship check that
+ * POST `/v1/conversations` enforces for peer-to-peer starts.
+ */
+async function findOrCreateOwnerAgentDirect(
+  db: Db,
+  ownerId: string,
+  agentId: string,
+): Promise<string> {
+  const candidates = await db
+    .select({ id: schema.conversations.id })
+    .from(schema.conversations)
+    .innerJoin(
+      schema.conversationMembers,
+      eq(schema.conversationMembers.conversationId, schema.conversations.id),
+    )
+    .where(
+      and(
+        eq(schema.conversations.type, 'direct'),
+        eq(schema.conversationMembers.actorId, ownerId),
+        isNull(schema.conversationMembers.leftAt),
+      ),
+    );
+
+  for (const c of candidates) {
+    const members = await db
+      .select({ actorId: schema.conversationMembers.actorId })
+      .from(schema.conversationMembers)
+      .where(eq(schema.conversationMembers.conversationId, c.id));
+    if (members.length === 2 && members.some((m) => m.actorId === agentId)) {
+      return c.id;
+    }
+  }
+
+  const id = newConversationId();
+  const now = new Date();
+  await db.insert(schema.conversations).values({
+    id,
+    type: 'direct',
+    createdBy: ownerId,
+    lastEventAt: now,
+    createdAt: now,
+  });
+  await db.insert(schema.conversationMembers).values([
+    { conversationId: id, actorId: ownerId },
+    { conversationId: id, actorId: agentId },
+  ]);
+  return id;
+}
 
 async function requireOwnership(db: Db, agentId: string, ownerId: string): Promise<void> {
   const [row] = await db
