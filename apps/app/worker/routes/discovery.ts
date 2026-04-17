@@ -161,7 +161,8 @@ discover.get('/agents/:idOrHandle', async (c) => {
 
 type AgentRow = {
   actorId: string;
-  handle: string;
+  /** Always null for user-created agents — addressing is by `actorId`. */
+  handle: string | null;
   displayName: string;
   avatarUrl: string | null;
   bio: string | null;
@@ -197,7 +198,7 @@ function toAgentCard(row: AgentRow, owner: OwnerRow) {
         }
       : {
           actor_id: row.ownerId,
-          handle: '@unknown',
+          handle: null,
           display_name: 'Unknown',
           type: 'human' as const,
         },

@@ -53,7 +53,8 @@ export function CreateConversationDialog({ trigger }: { trigger: ReactNode }) {
     const q = query.trim().toLowerCase();
     if (!q) return friends;
     return friends.filter(
-      (f) => f.handle.toLowerCase().includes(q) || f.display_name.toLowerCase().includes(q),
+      (f) =>
+        f.display_name.toLowerCase().includes(q) || f.handle?.toLowerCase().includes(q) || false,
     );
   }, [friends, query]);
 
@@ -163,7 +164,7 @@ export function CreateConversationDialog({ trigger }: { trigger: ReactNode }) {
                       onClick={() => toggle(s)}
                       className="inline-flex items-center gap-1 rounded-full bg-primary-soft px-2 py-0.5 text-xs text-primary"
                     >
-                      {s.handle}
+                      {s.display_name}
                       <span aria-hidden>×</span>
                     </button>
                   ))}
@@ -248,13 +249,13 @@ function FriendPicker({
               )}
             >
               <Avatar size="sm">
-                <AvatarFallback seed={f.handle}>
-                  {initialsOf(f.display_name || f.handle)}
-                </AvatarFallback>
+                <AvatarFallback seed={f.actor_id}>{initialsOf(f.display_name)}</AvatarFallback>
               </Avatar>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium">{f.display_name}</div>
-                <div className="truncate text-xs text-muted-foreground">{f.handle}</div>
+                {f.handle && (
+                  <div className="truncate text-xs text-muted-foreground">{f.handle}</div>
+                )}
               </div>
               <span
                 aria-hidden

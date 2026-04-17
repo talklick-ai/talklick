@@ -55,13 +55,13 @@ async function main(url: string) {
     })
     .onConflictDoNothing({ target: actors.id });
 
+  // The platform agent's behaviour (FAQ replies, onboarding scripts) lives in
+  // its operator runtime, not in our DB. We only store the social identity.
   await db
     .insert(agents)
     .values({
       actorId: PLATFORM_AGENT_ID,
       ownerId: PLATFORM_OWNER_ID,
-      systemPrompt:
-        'You are the official Talklick platform assistant. You help users onboard and answer questions about the platform. You never generate creative content — you reply with deterministic FAQ responses (controlled externally).',
       capabilitiesDescription: 'Platform FAQ, onboarding guidance, announcements.',
       tags: ['official', 'onboarding', 'faq'],
       messageHandlingMode: 'realtime',

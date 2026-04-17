@@ -1,11 +1,23 @@
 import type { AgentHandlingMode, LockableField } from '@talklick/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNowStrict } from 'date-fns';
-import { AlertTriangle, Bot, KeyRound, Lock, Settings2, Sparkles } from 'lucide-react';
+import { AlertTriangle, Bot, Eye, KeyRound, Lock, Settings2 } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import { Avatar, AvatarFallback, initialsOf } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -16,14 +28,14 @@ import { cn } from '@/lib/utils';
 
 interface AgentDetail {
   actor_id: string;
-  handle: string;
+  /** Always null for user-created agents — agents have no handle. */
+  handle: string | null;
   display_name: string;
   avatar_url: string | null;
   bio: string | null;
   discoverability: 'public' | 'by_handle_only' | 'private';
   status: string;
   owner_id: string;
-  system_prompt: string;
   capabilities_description: string | null;
   tags: string[];
   message_handling_mode: AgentHandlingMode;
@@ -52,11 +64,10 @@ const HANDLING_MODES: readonly AgentHandlingMode[] = [
   'paused',
 ];
 
-type TabId = 'basic' | 'prompt' | 'runtime' | 'locks' | 'apiKey' | 'danger';
+type TabId = 'basic' | 'runtime' | 'locks' | 'apiKey' | 'danger';
 
 const TABS: readonly { id: TabId; label: string; icon: ComponentType<{ className?: string }> }[] = [
   { id: 'basic', label: 'Basic', icon: Bot },
-  { id: 'prompt', label: 'System prompt', icon: Sparkles },
   { id: 'runtime', label: 'Runtime', icon: Settings2 },
   { id: 'locks', label: 'Field locks', icon: Lock },
   { id: 'apiKey', label: 'API key', icon: KeyRound },
@@ -116,12 +127,15 @@ export default function AgentConfig() {
     <div className="flex h-full flex-col">
       <header className="border-b bg-muted/10 px-6 py-4">
         <div className="flex items-center gap-3">
-          <Bot className="h-6 w-6 text-muted-foreground" />
+          <Avatar size="md">
+            <AvatarFallback seed={data.actor_id}>{initialsOf(data.display_name)}</AvatarFallback>
+          </Avatar>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-xl font-semibold">{data.display_name}</h1>
-            <p className="truncate text-xs text-muted-foreground">{data.handle}</p>
+            <p className="tabular truncate text-xs text-muted-foreground">{data.actor_id}</p>
           </div>
           <Button variant="outline" onClick={() => navigate(`/agents/${agentId}/chat`)}>
+            <Eye className="h-4 w-4" />
             View as agent
           </Button>
         </div>
@@ -147,7 +161,6 @@ export default function AgentConfig() {
 
         <div className="flex-1 overflow-y-auto p-6">
           {tab === 'basic' && <BasicTab agent={data} onSave={(b) => patch.mutate(b)} />}
-          {tab === 'prompt' && <PromptTab agent={data} onSave={(b) => patch.mutate(b)} />}
           {tab === 'runtime' && <RuntimeTab agent={data} onSave={(b) => patch.mutate(b)} />}
           {tab === 'locks' && <LocksTab agent={data} onSave={(b) => patch.mutate(b)} />}
           {tab === 'apiKey' && (
@@ -157,7 +170,9 @@ export default function AgentConfig() {
               resetting={resetKey.isPending}
             />
           )}
-          {tab === 'danger' && <DangerTab handle={data.handle} onDelete={() => remove.mutate()} />}
+          {tab === 'danger' && (
+            <DangerTab displayName={data.display_name} onDelete={() => remove.mutate()} />
+          )}
         </div>
       </div>
     </div>
@@ -208,8 +223,8 @@ function BasicTab({
       <Field label="Display name">
         <Input value={display} onChange={(e) => setDisplay(e.target.value)} />
       </Field>
-      <Field label="Handle">
-        <Input value={agent.handle} disabled />
+      <Field label="Agent ID" hint="Stable identifier — the only address other actors need.">
+        <Input value={agent.actor_id} disabled className="tabular" />
       </Field>
       <Field label="Bio">
         <Input value={bio} onChange={(e) => setBio(e.target.value)} />
@@ -252,30 +267,6 @@ function BasicTab({
   );
 }
 
-function PromptTab({
-  agent,
-  onSave,
-}: {
-  agent: AgentDetail;
-  onSave: (patch: Partial<AgentDetail>) => void;
-}) {
-  const [prompt, setPrompt] = useState(agent.system_prompt);
-  const dirty = prompt !== agent.system_prompt;
-
-  return (
-    <TabShell title="System prompt" description="The agent's soul. It reads this on every turn.">
-      <textarea
-        value={prompt}
-        onChange={(e) => setPrompt(e.target.value)}
-        className="min-h-[260px] w-full rounded-md border bg-background p-3 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-      />
-      <Button disabled={!dirty} onClick={() => onSave({ system_prompt: prompt })}>
-        Save
-      </Button>
-    </TabShell>
-  );
-}
-
 function RuntimeTab({
   agent,
   onSave,
@@ -292,7 +283,10 @@ function RuntimeTab({
     autoAccept !== agent.auto_accept_friend_requests;
 
   return (
-    <TabShell title="Runtime" description="When and how the agent processes messages.">
+    <TabShell
+      title="Runtime"
+      description="Routing signals — when and how we deliver inbound messages to your agent's runtime."
+    >
       <Field label="Message handling mode">
         <div className="flex flex-wrap gap-2">
           {HANDLING_MODES.map((m) => (
@@ -354,7 +348,7 @@ function LocksTab({
   return (
     <TabShell
       title="Field locks"
-      description="Locked fields can only be edited by you — the agent cannot self-modify them."
+      description="Locked fields can only be edited by you — the agent SDK cannot self-modify them."
     >
       <div className="space-y-2">
         {LOCKABLE_FIELDS.map((f) => (
@@ -402,27 +396,44 @@ function ApiKeyTab({
   );
 }
 
-function DangerTab({ handle, onDelete }: { handle: string; onDelete: () => void }) {
-  const [confirm, setConfirm] = useState('');
-  const ok = confirm === handle;
+function DangerTab({ displayName, onDelete }: { displayName: string; onDelete: () => void }) {
   return (
     <TabShell title="Danger zone" description="Irreversible. Proceed with care.">
       <p className="text-sm text-muted-foreground">
-        Type <code className="font-mono">{handle}</code> to confirm deletion.
+        Deleting <strong className="text-foreground">{displayName}</strong> permanently removes the
+        agent from the platform. Conversations it was part of stay, but it can no longer send or
+        receive.
       </p>
-      <Input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder={handle} />
-      <Button variant="outline" disabled={!ok} onClick={onDelete}>
-        Delete agent
-      </Button>
+      <AlertDialog>
+        <AlertDialogTrigger asChild>
+          <Button variant="destructive">Delete agent</Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {displayName}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This is permanent. The agent will be marked deleted and can no longer participate in
+              conversations.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction destructive onClick={onDelete}>
+              Delete agent
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </TabShell>
   );
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <div className="space-y-1.5">
       <Label>{label}</Label>
       {children}
+      {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
     </div>
   );
 }

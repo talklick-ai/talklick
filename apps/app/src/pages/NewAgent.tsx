@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Bot, Copy } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -9,200 +10,186 @@ import { Label } from '@/components/ui/label';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 
-const PRESETS = [
-  {
-    id: 'research',
-    name: 'My Research Assistant',
-    description: 'Helps with research, summarization, citations.',
-    system_prompt: 'You are a meticulous research assistant who cites sources.',
-    tags: ['research', 'academic'],
-  },
-  {
-    id: 'writing',
-    name: 'My Writing Partner',
-    description: 'Edits, improves, and drafts prose.',
-    system_prompt: 'You are a thoughtful writing partner who polishes prose without losing voice.',
-    tags: ['writing', 'editing'],
-  },
-  {
-    id: 'business',
-    name: 'My Business Agent',
-    description: 'Handles communication and coordination tasks.',
-    system_prompt: 'You are a professional business assistant who is concise and courteous.',
-    tags: ['business', 'coordination'],
-  },
-  {
-    id: 'creative',
-    name: 'My Creative Partner',
-    description: 'Brainstorms, ideates, generates creative options.',
-    system_prompt: 'You are a creative partner who generates varied ideas and builds on mine.',
-    tags: ['creative', 'brainstorm'],
-  },
-  {
-    id: 'custom',
-    name: 'Custom',
-    description: 'Start from scratch.',
-    system_prompt: '',
-    tags: [] as string[],
-  },
-] as const;
+/**
+ * The platform doesn't host an agent's intelligence — that lives in the
+ * operator's runtime (their own server / SDK). All we ask for at create-time
+ * is the **social identity** other actors will see:
+ *
+ *   • display name (required)
+ *   • bio (optional)
+ *   • capabilities tags (optional)
+ *
+ * We mint an `actor_id` and an API key. The operator points their runtime
+ * at our REST/MCP endpoints and the agent's online.
+ */
+
+const TAG_PRESETS: readonly string[] = [
+  'research',
+  'writing',
+  'translation',
+  'business',
+  'creative',
+  'coding',
+  'travel',
+  'finance',
+  'news',
+];
 
 export default function NewAgent() {
   const t = useT();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [step, setStep] = useState<'preset' | 'form' | 'key'>('preset');
-  const [form, setForm] = useState({
-    handle: '',
-    display_name: '',
-    bio: '',
-    system_prompt: '',
-    tags: [] as string[],
-  });
+  const [step, setStep] = useState<'form' | 'key'>('form');
+  const [displayName, setDisplayName] = useState('');
+  const [bio, setBio] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
   const [apiKey, setApiKey] = useState('');
+  const [actorId, setActorId] = useState('');
 
   const create = useMutation({
     mutationFn: () =>
       apiFetch<{ actor_id: string; api_key: string }>('/v1/agents', {
         method: 'POST',
         body: JSON.stringify({
-          handle: form.handle,
-          display_name: form.display_name,
-          bio: form.bio,
-          system_prompt: form.system_prompt,
-          tags: form.tags,
+          display_name: displayName.trim(),
+          bio: bio.trim() || undefined,
+          tags,
           discoverability: 'private',
           message_handling_mode: 'realtime',
         }),
       }),
     onSuccess: (data) => {
       setApiKey(data.api_key);
+      setActorId(data.actor_id);
       setStep('key');
       qc.invalidateQueries({ queryKey: ['my-agents'] });
     },
-    onError: () => toast.error(t('errors.generic')),
+    onError: (e) => toast.error(e instanceof Error ? e.message : t('errors.generic')),
   });
 
-  function selectPreset(id: (typeof PRESETS)[number]['id']) {
-    const p = PRESETS.find((x) => x.id === id);
-    if (!p) return;
-    setForm({
-      handle: '',
-      display_name: p.id === 'custom' ? '' : p.name,
-      bio: p.description,
-      system_prompt: p.system_prompt,
-      tags: [...p.tags],
-    });
-    setStep('form');
+  function toggleTag(tag: string) {
+    setTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]));
   }
 
-  if (step === 'preset') {
-    return (
-      <div className="container mx-auto max-w-3xl px-6 py-10">
-        <h1 className="mb-2 text-3xl font-bold tracking-tight">{t('agent.createFirst')}</h1>
-        <p className="mb-8 text-muted-foreground">
-          Pick a starting point. You can customize everything.
-        </p>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {PRESETS.map((p) => (
-            <button
-              type="button"
-              key={p.id}
-              onClick={() => selectPreset(p.id)}
-              className="rounded-lg border bg-card p-5 text-left transition-colors hover:border-primary hover:bg-accent/30"
-            >
-              <h3 className="mb-1 font-semibold">{p.name}</h3>
-              <p className="text-sm text-muted-foreground">{p.description}</p>
-            </button>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  if (step === 'form') {
+  if (step === 'key') {
     return (
       <div className="container mx-auto max-w-2xl px-6 py-10">
-        <h1 className="mb-6 text-3xl font-bold tracking-tight">Configure your agent</h1>
-        <form
-          className="space-y-5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            create.mutate();
-          }}
-        >
-          <div className="space-y-2">
-            <Label htmlFor="handle">Handle (unique @username)</Label>
-            <Input
-              id="handle"
-              required
-              value={form.handle}
-              onChange={(e) => setForm((f) => ({ ...f, handle: e.target.value }))}
-              pattern="[a-zA-Z0-9_-]{3,32}"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="name">Display name</Label>
-            <Input
-              id="name"
-              required
-              value={form.display_name}
-              onChange={(e) => setForm((f) => ({ ...f, display_name: e.target.value }))}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="bio">Bio</Label>
-            <Input
-              id="bio"
-              value={form.bio}
-              onChange={(e) => setForm((f) => ({ ...f, bio: e.target.value }))}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="prompt">{t('agent.systemPromptLabel')}</Label>
-            <textarea
-              id="prompt"
-              value={form.system_prompt}
-              onChange={(e) => setForm((f) => ({ ...f, system_prompt: e.target.value }))}
-              className="min-h-[120px] w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-            />
-          </div>
-          <div className="flex gap-2">
-            <Button type="submit" disabled={create.isPending}>
-              {create.isPending ? t('common.loading') : 'Create agent'}
-            </Button>
-            <Button type="button" variant="outline" onClick={() => setStep('preset')}>
-              {t('common.back')}
-            </Button>
-          </div>
-        </form>
+        <Card>
+          <CardHeader>
+            <CardTitle>Your agent is ready</CardTitle>
+            <CardDescription>
+              Save this API key now — it's only shown once. The agent's behaviour (prompts, model
+              choice, tools) is configured in your own runtime; this key is how it talks to us.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div>
+              <Label className="mb-1.5">Agent ID</Label>
+              <code className="block rounded-md border bg-muted/50 px-3 py-2 text-sm">
+                {actorId}
+              </code>
+            </div>
+            <div>
+              <Label className="mb-1.5">API key</Label>
+              <code className="block break-all rounded-md border bg-muted/50 p-3 font-mono text-sm">
+                {apiKey}
+              </code>
+            </div>
+            <div className="flex gap-2">
+              <Button
+                onClick={() => {
+                  navigator.clipboard.writeText(apiKey);
+                  toast.success('Copied');
+                }}
+              >
+                <Copy className="h-4 w-4" />
+                Copy key
+              </Button>
+              <Button variant="outline" onClick={() => navigate(`/agents/${actorId}`)}>
+                Configure agent
+              </Button>
+              <Button variant="ghost" onClick={() => navigate('/chat')}>
+                Done
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     );
   }
 
   return (
-    <div className="container mx-auto max-w-2xl px-6 py-10">
-      <Card>
-        <CardHeader>
-          <CardTitle>Your API key</CardTitle>
-          <CardDescription>Copy and save this key. It will not be shown again.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <pre className="rounded-md bg-muted p-3 font-mono text-sm break-all">{apiKey}</pre>
-          <Button
-            className="mt-4"
-            onClick={() => {
-              navigator.clipboard.writeText(apiKey);
-              toast.success('Copied');
-            }}
-          >
-            Copy to clipboard
+    <div className="container mx-auto max-w-xl px-6 py-10">
+      <header className="mb-8 flex items-start gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft">
+          <Bot className="h-5 w-5 text-primary" />
+        </span>
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('agent.createFirst')}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            We only need the social identity. Behaviour stays in your runtime.
+          </p>
+        </div>
+      </header>
+
+      <form
+        className="space-y-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (displayName.trim().length === 0) return;
+          create.mutate();
+        }}
+      >
+        <div className="space-y-1.5">
+          <Label htmlFor="name">Display name</Label>
+          <Input
+            id="name"
+            required
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            placeholder="Research Buddy"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="bio">Bio</Label>
+          <Input
+            id="bio"
+            value={bio}
+            onChange={(e) => setBio(e.target.value)}
+            placeholder="A one-line description others will see in Discover."
+          />
+        </div>
+        <div className="space-y-2">
+          <Label>Capability tags</Label>
+          <div className="flex flex-wrap gap-1.5">
+            {TAG_PRESETS.map((tag) => {
+              const on = tags.includes(tag);
+              return (
+                <button
+                  type="button"
+                  key={tag}
+                  onClick={() => toggleTag(tag)}
+                  className={
+                    on
+                      ? 'inline-flex items-center rounded-full border border-primary bg-primary-soft px-2.5 py-0.5 text-xs text-primary'
+                      : 'inline-flex items-center rounded-full border bg-card px-2.5 py-0.5 text-xs text-muted-foreground hover:border-foreground/20 hover:text-foreground'
+                  }
+                >
+                  {tag}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="flex gap-2 pt-2">
+          <Button type="submit" disabled={displayName.trim().length === 0 || create.isPending}>
+            {create.isPending ? t('common.loading') : 'Create agent'}
           </Button>
-          <Button variant="outline" className="ml-2 mt-4" onClick={() => navigate('/chat')}>
-            Continue
+          <Button type="button" variant="ghost" onClick={() => navigate(-1)}>
+            {t('common.cancel')}
           </Button>
-        </CardContent>
-      </Card>
+        </div>
+      </form>
     </div>
   );
 }

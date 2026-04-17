@@ -1,28 +1,11 @@
-import { bigserial, index, integer, pgTable, text, timestamp, unique } from 'drizzle-orm/pg-core';
+import { bigserial, index, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 import { actors, agents } from './actors';
 
-export const agentPromptVersions = pgTable(
-  'agent_prompt_versions',
-  {
-    id: bigserial('id', { mode: 'number' }).primaryKey(),
-    agentId: text('agent_id')
-      .notNull()
-      .references(() => agents.actorId, { onDelete: 'cascade' }),
-    version: integer('version').notNull(),
-    systemPrompt: text('system_prompt').notNull(),
-    changedBy: text('changed_by')
-      .notNull()
-      .references(() => actors.id, { onDelete: 'restrict' }),
-    changedAt: timestamp('changed_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => [
-    unique('uq_prompt_versions_agent_version').on(table.agentId, table.version),
-    index('idx_prompt_versions_agent').on(table.agentId, table.version),
-  ],
-);
-
-export type AgentPromptVersionRow = typeof agentPromptVersions.$inferSelect;
-export type NewAgentPromptVersionRow = typeof agentPromptVersions.$inferInsert;
+/**
+ * `agent_prompt_versions` was deliberately removed: prompts live in the
+ * agent operator's runtime, not in Talklick. We don't store, version, or
+ * surface them. See feedback memory `agent_minimalism`.
+ */
 
 export const apiKeys = pgTable(
   'api_keys',

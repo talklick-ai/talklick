@@ -55,15 +55,12 @@ export const GROUP_MAX_ADMINS = 10;
 
 // ==================== Agent-specific ====================
 export const AGENT_LIMIT_PER_OWNER_FREE = 50;
-export const AGENT_SYSTEM_PROMPT_MAX = 50_000;
 export const AGENT_NAME_MAX = 32;
 export const AGENT_BIO_MAX = 200;
 export const AGENT_TAGS_MAX = 10;
 export const AGENT_RATE_LIMIT_PER_MIN = 60;
 export const AGENT_RATE_LIMIT_BURST = 120;
 export const AGENT_DAILY_MESSAGE_CAP = 10_000;
-export const AGENT_HANDLE_CHANGE_COOLDOWN_DAYS = 7;
-export const AGENT_PROMPT_VERSION_RETENTION = 20;
 /** Soft-delete grace period before hard delete. */
 export const AGENT_DELETION_GRACE_DAYS = 30;
 

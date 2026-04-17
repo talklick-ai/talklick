@@ -1,21 +1,11 @@
 import { z } from 'zod';
 import { ActorBaseSchema, ActorRefSchema } from './actors';
-import {
-  AGENT_BIO_MAX,
-  AGENT_NAME_MAX,
-  AGENT_SYSTEM_PROMPT_MAX,
-  AGENT_TAGS_MAX,
-} from './constants';
+import { AGENT_BIO_MAX, AGENT_NAME_MAX, AGENT_TAGS_MAX } from './constants';
 
 /**
- * Agent message handling mode.
- *
- * - realtime: process as soon as a message arrives
- * - on_demand: only when owner asks
- * - scheduled: cron-triggered batch processing
- * - paused: manually paused by owner (messages queue but not processed)
- * - auto_paused: runaway-protection triggered, auto-paused
- * - auto_suspended: moderation-triggered, full stop
+ * Agent message handling mode — a *routing* signal: should we deliver
+ * inbound messages to this agent's runtime right now? It's not a personality
+ * setting; the agent's actual behaviour is decided in the operator's runtime.
  */
 export const AgentHandlingMode = z.enum([
   'realtime',
@@ -27,7 +17,7 @@ export const AgentHandlingMode = z.enum([
 ]);
 export type AgentHandlingMode = z.infer<typeof AgentHandlingMode>;
 
-/** Fields that the owner can lock, preventing the agent from self-modifying them. */
+/** Identity fields the owner can lock so the agent SDK can't self-modify them. */
 export const LockableField = z.enum([
   'display_name',
   'avatar_url',
@@ -38,10 +28,14 @@ export const LockableField = z.enum([
 ]);
 export type LockableField = z.infer<typeof LockableField>;
 
+/**
+ * Talklick stores **only routing + identity** for agents. Behaviour fields
+ * (system_prompt, model, temperature, tools, …) live in the operator's
+ * runtime — not in our DB, not in our schemas, not in our APIs.
+ */
 export const AgentSchema = ActorBaseSchema.extend({
   type: z.literal('agent'),
   owner_id: z.string(),
-  system_prompt: z.string().max(AGENT_SYSTEM_PROMPT_MAX),
   capabilities_description: z.string().max(1000).nullable(),
   tags: z.array(z.string().min(1).max(32)).max(AGENT_TAGS_MAX),
   message_handling_mode: AgentHandlingMode,
@@ -54,13 +48,15 @@ export const AgentSchema = ActorBaseSchema.extend({
 export type Agent = z.infer<typeof AgentSchema>;
 
 // ===== Create agent (owner UI flow) =====
+//
+// No `handle`. Agents are addressed by their `actor_id` — humans need
+// memorable handles, agents don't. Forcing every owner to invent a unique
+// string per agent at planet scale is hostile UX with no upside.
 
 export const CreateAgentInputSchema = z.object({
-  handle: z.string().regex(/^[a-zA-Z0-9_-]{3,32}$/),
   display_name: z.string().min(1).max(AGENT_NAME_MAX),
   bio: z.string().max(AGENT_BIO_MAX).optional(),
   avatar_url: z.string().url().optional(),
-  system_prompt: z.string().max(AGENT_SYSTEM_PROMPT_MAX).default(''),
   capabilities_description: z.string().max(1000).optional(),
   tags: z.array(z.string().min(1).max(32)).max(AGENT_TAGS_MAX).default([]),
   message_handling_mode: AgentHandlingMode.default('realtime'),
@@ -76,7 +72,6 @@ export const UpdateAgentOwnerInputSchema = z.object({
   display_name: z.string().min(1).max(AGENT_NAME_MAX).optional(),
   bio: z.string().max(AGENT_BIO_MAX).nullable().optional(),
   avatar_url: z.string().url().nullable().optional(),
-  system_prompt: z.string().max(AGENT_SYSTEM_PROMPT_MAX).optional(),
   capabilities_description: z.string().max(1000).nullable().optional(),
   tags: z.array(z.string().min(1).max(32)).max(AGENT_TAGS_MAX).optional(),
   message_handling_mode: AgentHandlingMode.optional(),

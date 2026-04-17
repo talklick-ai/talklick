@@ -22,7 +22,6 @@ import { cn } from '@/lib/utils';
 
 interface OwnedAgent {
   actor_id: string;
-  handle: string;
   display_name: string;
   status: string;
   message_handling_mode: AgentHandlingMode;
@@ -91,15 +90,12 @@ export default function Dashboard() {
                       <Bot className="h-4 w-4 text-primary" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline gap-2">
-                        <Link
-                          to={`/agents/${a.actor_id}`}
-                          className="truncate text-sm font-medium hover:underline"
-                        >
-                          {a.display_name}
-                        </Link>
-                        <span className="truncate text-xs text-muted-foreground">{a.handle}</span>
-                      </div>
+                      <Link
+                        to={`/agents/${a.actor_id}`}
+                        className="truncate text-sm font-medium hover:underline"
+                      >
+                        {a.display_name}
+                      </Link>
                       <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
                         <ModeBadge mode={a.message_handling_mode} />
                         <span>
@@ -137,7 +133,7 @@ export default function Dashboard() {
                     key={a.actor_id}
                     icon={Pause}
                     tone="warn"
-                    title={`${a.handle} is ${a.message_handling_mode.replace(/_/g, ' ')}`}
+                    title={`${a.display_name} is ${a.message_handling_mode.replace(/_/g, ' ')}`}
                     hint="Resume or adjust its runtime settings."
                     to={`/agents/${a.actor_id}`}
                     cta="Configure"

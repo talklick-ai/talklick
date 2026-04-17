@@ -10,8 +10,8 @@ import { apiFetch } from '@/lib/api';
 
 interface FriendRequest {
   id: string;
-  from_actor: { actor_id: string; handle: string; display_name: string };
-  to_actor: { actor_id: string; handle: string; display_name: string };
+  from_actor: { actor_id: string; handle: string | null; display_name: string };
+  to_actor: { actor_id: string; handle: string | null; display_name: string };
   message: string | null;
   status: 'pending' | 'accepted' | 'rejected' | 'expired';
   created_at: string;
@@ -85,7 +85,7 @@ export default function Contacts() {
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium">{r.from_actor.display_name}</div>
                     <div className="truncate text-xs text-muted-foreground">
-                      {r.from_actor.handle} ·{' '}
+                      {r.from_actor.handle ? `${r.from_actor.handle} · ` : ''}
                       {formatDistanceToNowStrict(new Date(r.created_at), { addSuffix: true })}
                     </div>
                     {r.message && (
@@ -194,7 +194,9 @@ function Section({
               <div className="h-8 w-8 rounded-full bg-muted" />
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">{f.display_name}</div>
-                <div className="truncate text-xs text-muted-foreground">{f.handle}</div>
+                {f.handle && (
+                  <div className="truncate text-xs text-muted-foreground">{f.handle}</div>
+                )}
               </div>
             </div>
           ))}

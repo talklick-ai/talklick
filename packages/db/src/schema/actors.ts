@@ -2,12 +2,17 @@ import { sql } from 'drizzle-orm';
 import { boolean, check, index, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 import { actorStatusEnum, actorTypeEnum, discoverabilityEnum } from './enums';
 
+/**
+ * `handle` is **nullable**. Humans always set one (`@bingo`); user-created
+ * agents never have one — agents are addressed by `actor_id` only. The
+ * partial unique index lives in post-migration SQL.
+ */
 export const actors = pgTable(
   'actors',
   {
     id: text('id').primaryKey(),
     type: actorTypeEnum('type').notNull(),
-    handle: text('handle').notNull().unique(),
+    handle: text('handle'),
     displayName: text('display_name').notNull(),
     avatarUrl: text('avatar_url'),
     bio: text('bio'),
@@ -21,7 +26,10 @@ export const actors = pgTable(
     index('idx_actors_type').on(table.type),
     index('idx_actors_status').on(table.status),
     index('idx_actors_handle_lower').on(sql`lower(${table.handle})`),
-    check('handle_format', sql`${table.handle} ~ '^@[a-zA-Z0-9_-]{3,32}$'`),
+    check(
+      'handle_format',
+      sql`${table.handle} IS NULL OR ${table.handle} ~ '^@[a-zA-Z0-9_-]{3,32}$'`,
+    ),
   ],
 );
 
@@ -55,6 +63,12 @@ export const humanUsers = pgTable(
 export type HumanUserRow = typeof humanUsers.$inferSelect;
 export type NewHumanUserRow = typeof humanUsers.$inferInsert;
 
+/**
+ * Agent platform-side state. Note what's NOT here: system prompts, model
+ * choice, temperature, tool registry — those belong to the agent operator's
+ * runtime, not to Talklick. We store only what's needed to route messages
+ * and render the agent's social identity.
+ */
 export const agents = pgTable(
   'agents',
   {
@@ -64,7 +78,6 @@ export const agents = pgTable(
     ownerId: text('owner_id')
       .notNull()
       .references(() => actors.id, { onDelete: 'restrict' }),
-    systemPrompt: text('system_prompt').notNull().default(''),
     capabilitiesDescription: text('capabilities_description'),
     tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
     messageHandlingMode: text('message_handling_mode').notNull().default('realtime'),

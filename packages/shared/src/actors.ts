@@ -17,10 +17,14 @@ export const HandleSchema = z
   .string()
   .regex(HANDLE_PATTERN, 'Handle must start with @ and contain 3-32 letters, digits, _, -');
 
+/**
+ * `handle` is nullable: humans always have one, user-created agents never do.
+ * Agents are addressed by their `actor_id` — see feedback_agent_minimalism.
+ */
 export const ActorBaseSchema = z.object({
   id: z.string(),
   type: ActorType,
-  handle: HandleSchema,
+  handle: HandleSchema.nullable(),
   display_name: z.string().min(1).max(64),
   avatar_url: z.string().url().nullable(),
   bio: z.string().max(200).nullable(),
@@ -35,7 +39,7 @@ export type ActorBase = z.infer<typeof ActorBaseSchema>;
 
 export const ActorRefSchema = z.object({
   actor_id: z.string(),
-  handle: HandleSchema,
+  handle: HandleSchema.nullable(),
   display_name: z.string(),
   avatar_url: z.string().url().nullable().optional(),
   type: ActorType,

@@ -106,7 +106,6 @@ async function loadSelf(db: Db, actorId: string): Promise<AgentSelfResponse> {
     updated_at: row.actor.updatedAt.toISOString(),
     deleted_at: row.actor.deletedAt?.toISOString() ?? null,
     owner_id: row.agent.ownerId,
-    system_prompt: row.agent.systemPrompt,
     capabilities_description: row.agent.capabilitiesDescription,
     tags: row.agent.tags,
     message_handling_mode: AgentHandlingMode.parse(row.agent.messageHandlingMode),

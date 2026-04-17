@@ -24,7 +24,8 @@ import { PerspectiveBanner } from './PerspectiveBanner';
  */
 export interface SidebarAgent {
   actor_id: string;
-  handle: string;
+  /** Always null for user-created agents — they're addressed by `actor_id`. */
+  handle: string | null;
   display_name: string;
   avatar_url: string | null;
 }
@@ -185,11 +186,9 @@ function AgentNavItem({ agent, active }: { agent: SidebarAgent; active: boolean 
       )}
       <Avatar size="xs">
         {agent.avatar_url ? <AvatarImage src={agent.avatar_url} alt={agent.display_name} /> : null}
-        <AvatarFallback seed={agent.handle}>
-          {initialsOf(agent.display_name || agent.handle)}
-        </AvatarFallback>
+        <AvatarFallback seed={agent.actor_id}>{initialsOf(agent.display_name)}</AvatarFallback>
       </Avatar>
-      <span className="min-w-0 flex-1 truncate">{agent.handle}</span>
+      <span className="min-w-0 flex-1 truncate">{agent.display_name}</span>
     </Link>
   );
 }

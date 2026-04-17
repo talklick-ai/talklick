@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@neondatabase/serverless": "catalog:",
+    "@radix-ui/react-alert-dialog": "catalog:",
     "@radix-ui/react-avatar": "catalog:",
     "@radix-ui/react-dialog": "catalog:",
     "@radix-ui/react-dropdown-menu": "catalog:",

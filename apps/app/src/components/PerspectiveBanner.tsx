@@ -26,12 +26,10 @@ export function PerspectiveBanner({ agent }: { agent: SidebarAgent }) {
           {agent.avatar_url ? (
             <AvatarImage src={agent.avatar_url} alt={agent.display_name} />
           ) : null}
-          <AvatarFallback seed={agent.handle}>
-            {initialsOf(agent.display_name || agent.handle)}
-          </AvatarFallback>
+          <AvatarFallback seed={agent.actor_id}>{initialsOf(agent.display_name)}</AvatarFallback>
         </Avatar>
         <span className="truncate font-medium text-amber-900 dark:text-amber-100">
-          {t('perspective.viewingAs', { handle: agent.handle.replace(/^@/, '') })}
+          {t('perspective.viewingAs', { name: agent.display_name })}
         </span>
       </div>
       <div className="flex shrink-0 items-center gap-1">

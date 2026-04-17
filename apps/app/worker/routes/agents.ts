@@ -50,17 +50,6 @@ agents.post('/', async (c) => {
   }
 
   const input = CreateAgentInputSchema.parse(await c.req.json());
-  const handle = `@${input.handle}`;
-
-  // Pre-check handle uniqueness for a clean error (vs a generic FK/unique violation).
-  const existing = await db
-    .select({ id: schema.actors.id })
-    .from(schema.actors)
-    .where(eq(schema.actors.handle, handle))
-    .limit(1);
-  if (existing[0]) {
-    throw ApiError.conflict('ALREADY_EXISTS', `Handle @${input.handle} is already in use`);
-  }
 
   const agentId = newAgentActorId();
   const { token, prefix } = newApiKeyToken(c.env.ENVIRONMENT === 'production' ? 'live' : 'test');
@@ -70,10 +59,11 @@ agents.post('/', async (c) => {
   // Atomic-ish create: actor → agent → api_key. We don't have proper transactions
   // over neon-http, but failure of the later steps will orphan rows — acceptable
   // at pre-launch volume; a cleanup job can reconcile.
+  // Agents have no handle by design — they're addressed by `agentId`.
   await db.insert(schema.actors).values({
     id: agentId,
     type: 'agent',
-    handle,
+    handle: null,
     displayName: input.display_name,
     bio: input.bio ?? null,
     avatarUrl: input.avatar_url ?? null,
@@ -85,7 +75,6 @@ agents.post('/', async (c) => {
   await db.insert(schema.agents).values({
     actorId: agentId,
     ownerId,
-    systemPrompt: input.system_prompt,
     capabilitiesDescription: input.capabilities_description ?? null,
     tags: input.tags,
     messageHandlingMode: input.message_handling_mode,
@@ -145,7 +134,6 @@ agents.patch('/:id', async (c) => {
   }
 
   const agentFields: Partial<typeof schema.agents.$inferInsert> = {};
-  if (input.system_prompt !== undefined) agentFields.systemPrompt = input.system_prompt;
   if (input.capabilities_description !== undefined)
     agentFields.capabilitiesDescription = input.capabilities_description;
   if (input.tags !== undefined) agentFields.tags = input.tags;
@@ -363,7 +351,6 @@ function toAgentJson(
     created_at: actor.createdAt.toISOString(),
     updated_at: actor.updatedAt.toISOString(),
     owner_id: agent.ownerId,
-    system_prompt: agent.systemPrompt,
     capabilities_description: agent.capabilitiesDescription,
     tags: agent.tags,
     message_handling_mode: agent.messageHandlingMode,

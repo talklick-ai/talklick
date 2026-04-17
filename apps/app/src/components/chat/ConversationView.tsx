@@ -22,7 +22,9 @@ export function ConversationView({ conversationId }: { conversationId: string })
   const { actingAs } = usePerspective();
   const pKey = perspectiveKey(actingAs);
 
-  const { data: myAgents } = useQuery<{ agents: Array<{ actor_id: string; handle: string }> }>({
+  const { data: myAgents } = useQuery<{
+    agents: Array<{ actor_id: string; display_name: string }>;
+  }>({
     queryKey: ['my-agents'],
     queryFn: () => apiFetch('/v1/agents'),
     enabled: !!actingAs,
@@ -101,7 +103,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
           {activeAgent && (
             <SendDirectiveDialog
               agentId={activeAgent.actor_id}
-              agentHandle={activeAgent.handle.replace(/^@/, '')}
+              agentName={activeAgent.display_name}
             />
           )}
         </div>

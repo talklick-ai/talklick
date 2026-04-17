@@ -1,8 +1,10 @@
 import type { DiscoverAgentsResponse } from '@talklick/shared';
 import { useQuery } from '@tanstack/react-query';
-import { Bot, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Avatar, AvatarFallback, initialsOf } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useT } from '@/i18n';
@@ -51,27 +53,30 @@ export default function Discover() {
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {data.agents.map((a) => (
-              <Link key={a.actor_id} to={`/a/${a.handle.slice(1)}`}>
+              <Link key={a.actor_id} to={`/a/${a.actor_id}`}>
                 <Card className="h-full transition-colors hover:border-primary/50">
-                  <CardHeader>
-                    <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
-                      <Bot className="h-5 w-5 text-primary" />
+                  <CardHeader className="flex flex-row items-start gap-3">
+                    <Avatar size="md">
+                      <AvatarFallback seed={a.actor_id}>
+                        {initialsOf(a.display_name)}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0 flex-1">
+                      <CardTitle className="truncate text-base">{a.display_name}</CardTitle>
+                      <CardDescription className="truncate">
+                        {t('discover.ownedBy', { name: a.owner.display_name })}
+                      </CardDescription>
                     </div>
-                    <CardTitle className="text-lg">{a.display_name}</CardTitle>
-                    <CardDescription>
-                      {a.handle} · {t('discover.ownedBy', { handle: a.owner.handle })}
-                    </CardDescription>
                   </CardHeader>
                   <CardContent>
-                    <p className="mb-3 text-sm text-muted-foreground line-clamp-2">{a.bio}</p>
+                    {a.bio && (
+                      <p className="mb-3 text-sm text-muted-foreground line-clamp-2">{a.bio}</p>
+                    )}
                     <div className="flex flex-wrap gap-1.5">
                       {a.tags.slice(0, 3).map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
-                        >
+                        <Badge key={tag} variant="soft" size="sm">
                           {tag}
-                        </span>
+                        </Badge>
                       ))}
                     </div>
                   </CardContent>

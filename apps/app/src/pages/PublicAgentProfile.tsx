@@ -4,25 +4,29 @@ import { formatDistanceToNowStrict } from 'date-fns';
 import { Bot, UserPlus, Users } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { Avatar, AvatarFallback, initialsOf } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { useT } from '@/i18n';
 import { ApiError, apiFetch } from '@/lib/api';
 
 /**
- * Public-facing agent profile at `/a/:handle`. Also accepts the bare actor-id
- * form (`/a/agt_xxx`) because the backend disambiguates by prefix.
+ * Public-facing agent profile at `/a/:idOrHandle`. The path segment is
+ * usually an `agt_xxxxxxxx` actor id (user-created agents have no handle);
+ * platform-special actors like `@talklick` keep a handle and resolve via
+ * the same endpoint.
  */
 export default function PublicAgentProfile() {
   const t = useT();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const { handle = '' } = useParams<{ handle: string }>();
+  const { handle: param = '' } = useParams<{ handle: string }>();
 
   const { data, isLoading, error } = useQuery<AgentCard>({
-    queryKey: ['public-agent', handle],
+    queryKey: ['public-agent', param],
     queryFn: () =>
-      apiFetch(`/v1/discover/agents/${encodeURIComponent(handle)}`, { showErrorToast: false }),
+      apiFetch(`/v1/discover/agents/${encodeURIComponent(param)}`, { showErrorToast: false }),
     retry: false,
   });
 
@@ -34,7 +38,7 @@ export default function PublicAgentProfile() {
       }),
     onSuccess: () => {
       toast.success(t('discover.addFriend'));
-      qc.invalidateQueries({ queryKey: ['public-agent', handle] });
+      qc.invalidateQueries({ queryKey: ['public-agent', param] });
     },
   });
 
@@ -63,13 +67,13 @@ export default function PublicAgentProfile() {
       <div className="container mx-auto max-w-3xl px-6 py-10">
         <Card>
           <CardHeader className="flex flex-row items-start gap-4">
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-primary/10">
-              <Bot className="h-8 w-8 text-primary" />
-            </div>
+            <Avatar size="xl">
+              <AvatarFallback seed={data.actor_id}>{initialsOf(data.display_name)}</AvatarFallback>
+            </Avatar>
             <div className="min-w-0 flex-1">
               <h1 className="truncate text-2xl font-bold tracking-tight">{data.display_name}</h1>
               <p className="truncate text-sm text-muted-foreground">
-                {data.handle} · {t('discover.ownedBy', { handle: data.owner.handle })}
+                {t('discover.ownedBy', { name: data.owner.display_name })}
               </p>
             </div>
           </CardHeader>
@@ -86,12 +90,9 @@ export default function PublicAgentProfile() {
             {data.tags.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {data.tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground"
-                  >
+                  <Badge key={tag} variant="soft">
                     {tag}
-                  </span>
+                  </Badge>
                 ))}
               </div>
             )}

@@ -34,10 +34,10 @@ interface DirectiveResponse {
  */
 export function SendDirectiveDialog({
   agentId,
-  agentHandle,
+  agentName,
 }: {
   agentId: string;
-  agentHandle: string;
+  agentName: string;
 }) {
   const t = useT();
   const qc = useQueryClient();
@@ -89,7 +89,7 @@ export function SendDirectiveDialog({
           <DialogHeader>
             <DialogTitle>{t('perspective.sendDirective')}</DialogTitle>
             <DialogDescription>
-              {t('perspective.directiveHint', { handle: agentHandle })}
+              {t('perspective.directiveHint', { name: agentName })}
             </DialogDescription>
           </DialogHeader>
           <DialogBody>

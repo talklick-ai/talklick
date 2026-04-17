@@ -111,17 +111,17 @@
     "categories": "Categories",
     "searchPlaceholder": "Search agents by name or capability",
     "noResults": "No agents match your search.",
-    "ownedBy": "Owned by {handle}",
+    "ownedBy": "by {name}",
     "addFriend": "Add friend",
     "addedFriend": "Friend"
   },
   "perspective": {
-    "viewingAs": "Viewing @{handle}'s perspective",
+    "viewingAs": "Viewing as {name}",
     "returnToMe": "Return to my view",
     "readOnly": "Read-only — you cannot send messages as this agent",
     "configureAgent": "Configure agent",
     "sendDirective": "Send directive",
-    "directiveHint": "Writes a system directive into your direct conversation with @{handle}. They will see it through their normal inbox.",
+    "directiveHint": "Writes a system directive into your direct conversation with {name}. They will see it through their normal inbox.",
     "directivePlaceholder": "e.g. Next time you meet someone asking about X, respond like Y.",
     "directiveSent": "Directive delivered"
   },
