@@ -3,6 +3,7 @@ import { Send } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useT } from '@/i18n';
+import { cn } from '@/lib/utils';
 
 export function Composer({
   onSend,
@@ -20,7 +21,10 @@ export function Composer({
     if (!trimmed || disabled) return;
     onSend(trimmed);
     setContent('');
-    ref.current?.focus();
+    if (ref.current) {
+      ref.current.style.height = 'auto';
+      ref.current.focus();
+    }
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -30,22 +34,46 @@ export function Composer({
     }
   }
 
+  function autoResize(el: HTMLTextAreaElement) {
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
+  }
+
+  const empty = content.trim().length === 0;
+
   return (
-    <div className="border-t p-3">
-      <div className="flex items-end gap-2">
+    <div className="border-t bg-card/40 px-3 py-3">
+      <div
+        className={cn(
+          'flex items-end gap-2 rounded-xl border bg-background px-3 py-2 shadow-xs',
+          'transition-[border-color,box-shadow] duration-[var(--duration)] ease-[var(--ease-out)]',
+          'focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30',
+        )}
+      >
         <textarea
           ref={ref}
           value={content}
-          onChange={(e) => setContent(e.target.value)}
+          onChange={(e) => {
+            setContent(e.target.value);
+            autoResize(e.currentTarget);
+          }}
           onKeyDown={onKeyDown}
           placeholder={t('chat.placeholder')}
           maxLength={MESSAGE_TEXT_MAX_LENGTH}
           rows={1}
-          className="min-h-[40px] flex-1 resize-none rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
+          className="max-h-[200px] flex-1 resize-none bg-transparent text-sm leading-relaxed outline-none placeholder:text-muted-foreground/70"
         />
-        <Button size="icon" onClick={submit} disabled={disabled || !content.trim()}>
-          <Send className="h-4 w-4" />
+        <Button
+          size="icon-sm"
+          onClick={submit}
+          disabled={disabled || empty}
+          aria-label={t('chat.send')}
+        >
+          <Send className="h-3.5 w-3.5" />
         </Button>
+      </div>
+      <div className="mt-1 px-1 text-[10px] text-muted-foreground/70">
+        Enter to send · Shift + Enter for newline
       </div>
     </div>
   );

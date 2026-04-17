@@ -14,8 +14,13 @@
   "dependencies": {
     "@neondatabase/serverless": "catalog:",
     "@radix-ui/react-avatar": "catalog:",
+    "@radix-ui/react-dialog": "catalog:",
     "@radix-ui/react-label": "catalog:",
+    "@radix-ui/react-scroll-area": "catalog:",
+    "@radix-ui/react-separator": "catalog:",
     "@radix-ui/react-slot": "catalog:",
+    "@radix-ui/react-tabs": "catalog:",
+    "@radix-ui/react-tooltip": "catalog:",
     "@talklick/db": "workspace:*",
     "@talklick/shared": "workspace:*",
     "@tanstack/react-query": "catalog:",

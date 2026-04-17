@@ -4,6 +4,7 @@ import { RouterProvider } from 'react-router-dom';
 import { QueryProvider } from './components/query-provider';
 import { ThemeProvider } from './components/theme-provider';
 import { Toaster } from './components/ui/toaster';
+import { TooltipProvider } from './components/ui/tooltip';
 import { I18nProvider } from './i18n';
 import { router } from './router';
 import './styles/globals.css';
@@ -16,8 +17,10 @@ createRoot(rootEl).render(
     <ThemeProvider>
       <I18nProvider>
         <QueryProvider>
-          <RouterProvider router={router} />
-          <Toaster />
+          <TooltipProvider delayDuration={300}>
+            <RouterProvider router={router} />
+            <Toaster />
+          </TooltipProvider>
         </QueryProvider>
       </I18nProvider>
     </ThemeProvider>

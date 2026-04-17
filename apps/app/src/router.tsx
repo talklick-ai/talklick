@@ -4,6 +4,7 @@ import ChatConversation from './pages/ChatConversation';
 import ChatIndex from './pages/ChatIndex';
 import Contacts from './pages/Contacts';
 import Dashboard from './pages/Dashboard';
+import DesignSystem from './pages/DesignSystem';
 import Discover from './pages/Discover';
 import Landing from './pages/Landing';
 import NewAgent from './pages/NewAgent';
@@ -20,6 +21,8 @@ export const router = createBrowserRouter([
   { path: '/auth/sign-in', element: <SignIn /> },
   { path: '/auth/sign-up', element: <SignUp /> },
   { path: '/onboarding', element: <Onboarding /> },
+  // Design system showcase — public, no auth, no shell.
+  { path: '/design', element: <DesignSystem /> },
 
   {
     element: <ProtectedShell />,

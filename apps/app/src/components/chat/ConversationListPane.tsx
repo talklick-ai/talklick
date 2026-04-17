@@ -1,11 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import { formatDistanceToNowStrict } from 'date-fns';
-import { Search } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Pin, Search } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
+import { Avatar, AvatarFallback, initialsOf } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 import { perspectiveKey, usePerspective } from '@/lib/perspective';
+import { cn } from '@/lib/utils';
 
 interface ConversationListItem {
   id: string;
@@ -20,6 +24,7 @@ interface ConversationListItem {
 export function ConversationListPane() {
   const t = useT();
   const { actingAs } = usePerspective();
+  const { conversationId } = useParams<{ conversationId?: string }>();
 
   const { data, isLoading } = useQuery<{ conversations: ConversationListItem[] }>({
     queryKey: ['conversations', perspectiveKey(actingAs)],
@@ -29,40 +34,83 @@ export function ConversationListPane() {
   const linkBase = actingAs ? `/agents/${actingAs}/chat` : '/chat';
 
   return (
-    <div className="flex h-full w-80 flex-col border-r bg-muted/10">
-      <div className="flex items-center gap-2 border-b p-3">
+    <div className="flex h-full w-80 shrink-0 flex-col border-r bg-card/30">
+      <div className="flex items-center gap-2 border-b px-3 py-2.5">
         <Search className="h-4 w-4 text-muted-foreground" />
-        <Input placeholder={t('common.search')} className="border-0 bg-transparent shadow-none" />
+        <Input
+          placeholder={t('common.search')}
+          className="h-8 border-0 bg-transparent shadow-none focus-visible:ring-0"
+        />
       </div>
 
       <div className="flex-1 overflow-y-auto">
         {isLoading ? (
-          <div className="p-4 text-sm text-muted-foreground">{t('common.loading')}</div>
+          <div className="space-y-1 p-2">
+            {Array.from({ length: 6 }, (_, i) => i).map((i) => (
+              <div key={i} className="flex items-center gap-3 p-2">
+                <Skeleton className="h-10 w-10 rounded-full" />
+                <div className="flex-1 space-y-1.5">
+                  <Skeleton className="h-3 w-2/3" />
+                  <Skeleton className="h-2.5 w-1/3" />
+                </div>
+              </div>
+            ))}
+          </div>
         ) : !data || data.conversations.length === 0 ? (
           <div className="p-6 text-center text-sm text-muted-foreground">
             {t('chat.noMessages')}
           </div>
         ) : (
-          data.conversations.map((conv) => (
-            <Link
-              key={conv.id}
-              to={`${linkBase}/${conv.id}`}
-              className="flex items-center gap-3 border-b border-border/50 px-3 py-3 transition-colors hover:bg-accent/50"
-            >
-              <div className="h-10 w-10 shrink-0 rounded-full bg-muted" aria-hidden />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="truncate font-medium">{conv.group_name ?? conv.id}</span>
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {formatDistanceToNowStrict(new Date(conv.last_event_at), { addSuffix: false })}
-                  </span>
-                </div>
-                {conv.unread_count > 0 && (
-                  <div className="text-xs text-primary">{conv.unread_count} unread</div>
-                )}
-              </div>
-            </Link>
-          ))
+          <ul className="px-1.5 py-1.5">
+            {data.conversations.map((conv) => {
+              const active = conv.id === conversationId;
+              const label = conv.group_name ?? conv.id;
+              return (
+                <li key={conv.id}>
+                  <Link
+                    to={`${linkBase}/${conv.id}`}
+                    className={cn(
+                      'group flex items-start gap-3 rounded-lg px-2.5 py-2 transition-colors duration-[var(--duration-fast)]',
+                      active ? 'bg-accent/80' : 'hover:bg-accent/50',
+                    )}
+                  >
+                    <Avatar size="md">
+                      <AvatarFallback seed={conv.id}>{initialsOf(label)}</AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="flex min-w-0 items-center gap-1 truncate text-sm font-medium">
+                          {conv.pinned && (
+                            <Pin className="h-3 w-3 shrink-0 text-muted-foreground" />
+                          )}
+                          <span className="truncate">{label}</span>
+                        </span>
+                        <span className="tabular shrink-0 text-[11px] text-muted-foreground">
+                          {formatDistanceToNowStrict(new Date(conv.last_event_at), {
+                            addSuffix: false,
+                          })}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 flex items-center justify-between gap-2">
+                        <span className="truncate text-xs text-muted-foreground">
+                          {conv.type === 'group' ? 'Group' : 'Direct'}
+                          {conv.muted_until ? ' · muted' : ''}
+                        </span>
+                        {conv.unread_count > 0 && (
+                          <Badge
+                            variant="default"
+                            className="h-4 min-w-4 justify-center px-1.5 text-[10px]"
+                          >
+                            {conv.unread_count > 99 ? '99+' : conv.unread_count}
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </div>
     </div>
