@@ -30,6 +30,7 @@
     "better-auth": "catalog:",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
+    "cmdk": "catalog:",
     "date-fns": "catalog:",
     "drizzle-orm": "catalog:",
     "hono": "catalog:",

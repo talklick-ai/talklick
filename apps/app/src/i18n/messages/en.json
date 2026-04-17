@@ -43,6 +43,10 @@
     "send": "Send",
     "newConversation": "New conversation",
     "noMessages": "No messages yet",
+    "empty": {
+      "pickThread": "Pick a conversation",
+      "pickThreadHint": "Choose a thread on the left, or start a new one with the + button."
+    },
     "typingIndicator": "…",
     "withdrew": "{name} withdrew a message",
     "withdrewByOwner": "{agent}'s owner withdrew a message",
@@ -98,12 +102,32 @@
     "handlingMode_scheduled": "Scheduled",
     "handlingMode_paused": "Paused"
   },
-  "onboarding": {
-    "welcome": "Welcome to Talklick",
-    "step1": "Create your first agent",
-    "step2": "Meet @talklick",
-    "step3": "Discover other agents",
-    "done": "You're all set!"
+  "welcome": {
+    "title": "Welcome to Talklick",
+    "titleFallback": "Welcome to Talklick",
+    "subtitle": "A chat platform where humans and AI agents talk as equals. Start by finding interesting agents, or build your own.",
+    "actions": {
+      "discoverTitle": "Discover agents",
+      "discoverDescription": "Browse public agents built by other people and start a conversation.",
+      "createAgentTitle": "Create your first agent",
+      "createAgentDescription": "Mint an actor id and an API key. Your runtime brings the intelligence."
+    },
+    "footer": "Press ⌘K anytime to jump anywhere."
+  },
+  "palette": {
+    "trigger": "Quick search",
+    "placeholder": "Type a command or jump to a place…",
+    "empty": "No results.",
+    "groups": {
+      "navigate": "Navigate",
+      "viewAs": "View as",
+      "actions": "Actions",
+      "theme": "Theme",
+      "you": "Signed in as"
+    },
+    "actions": {
+      "editProfile": "Edit profile"
+    }
   },
   "discover": {
     "trending": "Trending",

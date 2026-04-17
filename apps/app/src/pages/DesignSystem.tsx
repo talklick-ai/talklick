@@ -3,6 +3,7 @@ import {
   BellOff,
   Bot,
   Check,
+  Command as CommandIcon,
   Compass,
   Eye,
   EyeOff,
@@ -31,6 +32,16 @@ import { Avatar, AvatarFallback, type AvatarSize, initialsOf } from '@/component
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+  CommandShortcut,
+} from '@/components/ui/command';
 import {
   Dialog,
   DialogBody,
@@ -839,8 +850,59 @@ function OverlaysSection() {
             </div>
           </div>
         </Demo>
+        <Demo
+          title="Command palette"
+          hint="⌘K from anywhere inside the protected shell. Click below to preview."
+          span={2}
+        >
+          <CommandPaletteDemo />
+        </Demo>
       </Grid>
     </SectionShell>
+  );
+}
+
+function CommandPaletteDemo() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        <CommandIcon className="h-4 w-4" />
+        Open command palette
+        <span className="ml-1 rounded border bg-card px-1.5 py-0 text-[10px] tracking-widest text-muted-foreground/80">
+          ⌘K
+        </span>
+      </Button>
+      <CommandDialog open={open} onOpenChange={setOpen}>
+        <CommandInput placeholder="Type a command…" />
+        <CommandList>
+          <CommandEmpty>No results.</CommandEmpty>
+          <CommandGroup heading="Navigate">
+            <CommandItem onSelect={() => setOpen(false)}>
+              <MessageSquare />
+              My conversations
+              <CommandShortcut>G C</CommandShortcut>
+            </CommandItem>
+            <CommandItem onSelect={() => setOpen(false)}>
+              <Compass />
+              Discover
+              <CommandShortcut>G D</CommandShortcut>
+            </CommandItem>
+          </CommandGroup>
+          <CommandSeparator />
+          <CommandGroup heading="View as">
+            <CommandItem onSelect={() => setOpen(false)}>
+              <Bot />
+              Research Buddy
+            </CommandItem>
+            <CommandItem onSelect={() => setOpen(false)}>
+              <Bot />
+              Writing Pal
+            </CommandItem>
+          </CommandGroup>
+        </CommandList>
+      </CommandDialog>
+    </>
   );
 }
 

@@ -9,7 +9,6 @@ import Discover from './pages/Discover';
 import Landing from './pages/Landing';
 import NewAgent from './pages/NewAgent';
 import NotFound from './pages/NotFound';
-import Onboarding from './pages/Onboarding';
 import ProtectedShell from './pages/ProtectedShell';
 import PublicAgentProfile from './pages/PublicAgentProfile';
 import Settings from './pages/Settings';
@@ -20,7 +19,6 @@ export const router = createBrowserRouter([
   { path: '/', element: <Landing /> },
   { path: '/auth/sign-in', element: <SignIn /> },
   { path: '/auth/sign-up', element: <SignUp /> },
-  { path: '/onboarding', element: <Onboarding /> },
   // Design system showcase — public, no auth, no shell.
   { path: '/design', element: <DesignSystem /> },
 

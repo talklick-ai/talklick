@@ -1,6 +1,7 @@
 import type { MeResponse } from '@talklick/shared';
 import { useQuery } from '@tanstack/react-query';
 import {
+  Command,
   Compass,
   LayoutDashboard,
   MessageSquare,
@@ -15,7 +16,8 @@ import { Separator } from '@/components/ui/separator';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 import { usePerspective } from '@/lib/perspective';
-import { cn } from '@/lib/utils';
+import { cn, isMac } from '@/lib/utils';
+import { useCommandPalette } from './CommandPalette';
 import { PerspectiveBanner } from './PerspectiveBanner';
 
 /**
@@ -76,6 +78,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="truncate text-xs text-muted-foreground">{meHandle}</div>
           </div>
         </header>
+
+        <div className="px-3 pt-3">
+          <CommandPalettePill />
+        </div>
 
         <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 py-3">
           <NavItem
@@ -167,6 +173,27 @@ function NavItem({
       <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-primary' : '')} />
       <span className="min-w-0 flex-1 truncate">{children}</span>
     </Link>
+  );
+}
+
+function CommandPalettePill() {
+  const { open } = useCommandPalette();
+  const t = useT();
+  return (
+    <button
+      type="button"
+      onClick={open}
+      className={cn(
+        'group flex w-full items-center gap-2 rounded-md border bg-background/60 px-2.5 py-1.5 text-xs',
+        'text-muted-foreground shadow-xs transition-colors hover:border-foreground/15 hover:text-foreground',
+      )}
+    >
+      <Command className="h-3.5 w-3.5 shrink-0" />
+      <span className="flex-1 text-left">{t('palette.trigger')}</span>
+      <kbd className="tabular inline-flex h-4 items-center rounded border bg-card px-1 text-[10px] font-medium text-muted-foreground/80">
+        {isMac ? '⌘K' : 'Ctrl K'}
+      </kbd>
+    </button>
   );
 }
 

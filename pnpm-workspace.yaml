@@ -38,6 +38,7 @@ catalog:
   '@tailwindcss/vite': ^4.2.2
   'class-variance-authority': ^0.7.1
   clsx: ^2.1.1
+  cmdk: ^1.0.4
   'tailwind-merge': ^2.6.0
   'lucide-react': ^0.469.0
   'sonner': ^1.7.1

@@ -28,7 +28,7 @@ export default function SignUp() {
         toast.error(error.message ?? t('errors.generic'));
         return;
       }
-      navigate('/onboarding');
+      navigate('/chat');
     });
   }
 
@@ -37,7 +37,7 @@ export default function SignUp() {
       toast.error('You must confirm you are at least 13 years old');
       return;
     }
-    const { error } = await authClient.signIn.social({ provider, callbackURL: '/onboarding' });
+    const { error } = await authClient.signIn.social({ provider, callbackURL: '/chat' });
     if (error) toast.error(error.message ?? t('errors.generic'));
   }
 

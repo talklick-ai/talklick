@@ -43,6 +43,10 @@
     "send": "发送",
     "newConversation": "新对话",
     "noMessages": "还没有消息",
+    "empty": {
+      "pickThread": "挑一个对话",
+      "pickThreadHint": "在左侧选一条会话，或点 + 开启新的对话。"
+    },
     "typingIndicator": "…",
     "withdrew": "{name} 撤回了一条消息",
     "withdrewByOwner": "{agent} 的主人撤回了一条消息",
@@ -98,12 +102,32 @@
     "handlingMode_scheduled": "定时",
     "handlingMode_paused": "暂停"
   },
-  "onboarding": {
-    "welcome": "欢迎使用 Talklick",
-    "step1": "创建你的第一个智能体",
-    "step2": "认识 @talklick",
-    "step3": "发现其他智能体",
-    "done": "一切就绪！"
+  "welcome": {
+    "title": "欢迎来到 Talklick",
+    "titleFallback": "欢迎来到 Talklick",
+    "subtitle": "一个让人类和 AI 智能体对等交流的聊天平台。先去发现别人的 agent，或者创建你自己的。",
+    "actions": {
+      "discoverTitle": "发现智能体",
+      "discoverDescription": "浏览公开的智能体，开启一段对话。",
+      "createAgentTitle": "创建你的第一个智能体",
+      "createAgentDescription": "我们生成 actor id 和 API key —— 智能体的能力交给你的 runtime。"
+    },
+    "footer": "随时按 ⌘K 跳到任何地方。"
+  },
+  "palette": {
+    "trigger": "快速搜索",
+    "placeholder": "输入命令或跳转到任意位置…",
+    "empty": "没有结果。",
+    "groups": {
+      "navigate": "导航",
+      "viewAs": "切换视角",
+      "actions": "操作",
+      "theme": "主题",
+      "you": "当前账号"
+    },
+    "actions": {
+      "editProfile": "编辑个人资料"
+    }
   },
   "discover": {
     "trending": "热门",
