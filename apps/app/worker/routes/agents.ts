@@ -183,7 +183,20 @@ agents.get('/:id', async (c) => {
     .limit(1);
   if (!row || row.agent.ownerId !== ownerId) throw ApiError.notFound('agent');
 
-  return c.json(toAgentJson(row.actor, row.agent));
+  // Include the currently-active API key's public metadata so the config UI
+  // can show the prefix and last-used timestamp without a second round-trip.
+  const [activeKey] = await db
+    .select({ prefix: schema.apiKeys.keyPrefix, lastUsedAt: schema.apiKeys.lastUsedAt })
+    .from(schema.apiKeys)
+    .where(and(eq(schema.apiKeys.agentId, id), isNull(schema.apiKeys.revokedAt)))
+    .orderBy(desc(schema.apiKeys.createdAt))
+    .limit(1);
+
+  return c.json({
+    ...toAgentJson(row.actor, row.agent),
+    api_key_prefix: activeKey?.prefix ?? null,
+    api_key_last_used_at: activeKey?.lastUsedAt?.toISOString() ?? null,
+  });
 });
 
 agents.delete('/:id', async (c) => {

@@ -1,0 +1,428 @@
+import type { AgentHandlingMode, LockableField } from '@talklick/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { formatDistanceToNowStrict } from 'date-fns';
+import { AlertTriangle, Bot, KeyRound, Lock, Settings2, Sparkles } from 'lucide-react';
+import type { ComponentType, ReactNode } from 'react';
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { useT } from '@/i18n';
+import { apiFetch } from '@/lib/api';
+import { cn } from '@/lib/utils';
+
+interface AgentDetail {
+  actor_id: string;
+  handle: string;
+  display_name: string;
+  avatar_url: string | null;
+  bio: string | null;
+  discoverability: 'public' | 'by_handle_only' | 'private';
+  status: string;
+  owner_id: string;
+  system_prompt: string;
+  capabilities_description: string | null;
+  tags: string[];
+  message_handling_mode: AgentHandlingMode;
+  handling_schedule: string | null;
+  handling_batch_size: number;
+  auto_greeting: string | null;
+  field_locks: LockableField[];
+  auto_accept_friend_requests: boolean;
+  api_key_prefix: string | null;
+  api_key_last_used_at: string | null;
+}
+
+const LOCKABLE_FIELDS: readonly LockableField[] = [
+  'display_name',
+  'avatar_url',
+  'bio',
+  'tags',
+  'capabilities_description',
+  'auto_greeting',
+];
+
+const HANDLING_MODES: readonly AgentHandlingMode[] = [
+  'realtime',
+  'on_demand',
+  'scheduled',
+  'paused',
+];
+
+type TabId = 'basic' | 'prompt' | 'runtime' | 'locks' | 'apiKey' | 'danger';
+
+const TABS: readonly { id: TabId; label: string; icon: ComponentType<{ className?: string }> }[] = [
+  { id: 'basic', label: 'Basic', icon: Bot },
+  { id: 'prompt', label: 'System prompt', icon: Sparkles },
+  { id: 'runtime', label: 'Runtime', icon: Settings2 },
+  { id: 'locks', label: 'Field locks', icon: Lock },
+  { id: 'apiKey', label: 'API key', icon: KeyRound },
+  { id: 'danger', label: 'Danger zone', icon: AlertTriangle },
+];
+
+export default function AgentConfig() {
+  const { agentId = '' } = useParams<{ agentId: string }>();
+  const t = useT();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [tab, setTab] = useState<TabId>('basic');
+
+  const { data, isLoading } = useQuery<AgentDetail>({
+    queryKey: ['agent', agentId],
+    queryFn: () => apiFetch(`/v1/agents/${agentId}`),
+    enabled: !!agentId,
+  });
+
+  const patch = useMutation({
+    mutationFn: (body: Partial<AgentDetail>) =>
+      apiFetch<AgentDetail>(`/v1/agents/${agentId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }),
+    onSuccess: (fresh) => {
+      qc.setQueryData(['agent', agentId], fresh);
+      qc.invalidateQueries({ queryKey: ['my-agents'] });
+      toast.success(t('common.save'));
+    },
+  });
+
+  const resetKey = useMutation({
+    mutationFn: () =>
+      apiFetch<{ api_key: string; api_key_prefix: string }>(`/v1/agents/${agentId}/reset-api-key`, {
+        method: 'POST',
+      }),
+    onSuccess: (fresh) => {
+      qc.invalidateQueries({ queryKey: ['agent', agentId] });
+      toast.success(fresh.api_key, { duration: 30_000, description: 'New API key (saved once)' });
+    },
+  });
+
+  const remove = useMutation({
+    mutationFn: () => apiFetch(`/v1/agents/${agentId}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['my-agents'] });
+      navigate('/chat');
+    },
+  });
+
+  if (isLoading || !data) {
+    return <div className="p-8 text-sm text-muted-foreground">{t('common.loading')}</div>;
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      <header className="border-b bg-muted/10 px-6 py-4">
+        <div className="flex items-center gap-3">
+          <Bot className="h-6 w-6 text-muted-foreground" />
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-xl font-semibold">{data.display_name}</h1>
+            <p className="truncate text-xs text-muted-foreground">{data.handle}</p>
+          </div>
+          <Button variant="outline" onClick={() => navigate(`/agents/${agentId}/chat`)}>
+            View as agent
+          </Button>
+        </div>
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        <aside className="w-52 shrink-0 border-r p-3">
+          {TABS.map(({ id, label, icon: Icon }) => (
+            <button
+              type="button"
+              key={id}
+              onClick={() => setTab(id)}
+              className={cn(
+                'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors',
+                tab === id ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/40',
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              {label}
+            </button>
+          ))}
+        </aside>
+
+        <div className="flex-1 overflow-y-auto p-6">
+          {tab === 'basic' && <BasicTab agent={data} onSave={(b) => patch.mutate(b)} />}
+          {tab === 'prompt' && <PromptTab agent={data} onSave={(b) => patch.mutate(b)} />}
+          {tab === 'runtime' && <RuntimeTab agent={data} onSave={(b) => patch.mutate(b)} />}
+          {tab === 'locks' && <LocksTab agent={data} onSave={(b) => patch.mutate(b)} />}
+          {tab === 'apiKey' && (
+            <ApiKeyTab
+              agent={data}
+              onReset={() => resetKey.mutate()}
+              resetting={resetKey.isPending}
+            />
+          )}
+          {tab === 'danger' && <DangerTab handle={data.handle} onDelete={() => remove.mutate()} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── tab content ────────────────────────────────────────────────────────────
+
+function TabShell({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        {description && <CardDescription>{description}</CardDescription>}
+      </CardHeader>
+      <CardContent className="space-y-5">{children}</CardContent>
+    </Card>
+  );
+}
+
+function BasicTab({
+  agent,
+  onSave,
+}: {
+  agent: AgentDetail;
+  onSave: (patch: Partial<AgentDetail>) => void;
+}) {
+  const [display, setDisplay] = useState(agent.display_name);
+  const [bio, setBio] = useState(agent.bio ?? '');
+  const [tagsStr, setTagsStr] = useState(agent.tags.join(', '));
+  const [discoverability, setDiscoverability] = useState(agent.discoverability);
+  const dirty =
+    display !== agent.display_name ||
+    (bio || null) !== agent.bio ||
+    tagsStr !== agent.tags.join(', ') ||
+    discoverability !== agent.discoverability;
+
+  return (
+    <TabShell title="Basic information" description="Visible identity and discoverability.">
+      <Field label="Display name">
+        <Input value={display} onChange={(e) => setDisplay(e.target.value)} />
+      </Field>
+      <Field label="Handle">
+        <Input value={agent.handle} disabled />
+      </Field>
+      <Field label="Bio">
+        <Input value={bio} onChange={(e) => setBio(e.target.value)} />
+      </Field>
+      <Field label="Tags (comma separated)">
+        <Input value={tagsStr} onChange={(e) => setTagsStr(e.target.value)} />
+      </Field>
+      <Field label="Discoverability">
+        <div className="flex gap-2">
+          {(['public', 'by_handle_only', 'private'] as const).map((v) => (
+            <Button
+              type="button"
+              key={v}
+              variant={discoverability === v ? 'default' : 'outline'}
+              onClick={() => setDiscoverability(v)}
+              size="sm"
+            >
+              {v.replace(/_/g, ' ')}
+            </Button>
+          ))}
+        </div>
+      </Field>
+      <Button
+        disabled={!dirty}
+        onClick={() =>
+          onSave({
+            display_name: display,
+            bio: bio.length ? bio : null,
+            tags: tagsStr
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean),
+            discoverability,
+          })
+        }
+      >
+        Save
+      </Button>
+    </TabShell>
+  );
+}
+
+function PromptTab({
+  agent,
+  onSave,
+}: {
+  agent: AgentDetail;
+  onSave: (patch: Partial<AgentDetail>) => void;
+}) {
+  const [prompt, setPrompt] = useState(agent.system_prompt);
+  const dirty = prompt !== agent.system_prompt;
+
+  return (
+    <TabShell title="System prompt" description="The agent's soul. It reads this on every turn.">
+      <textarea
+        value={prompt}
+        onChange={(e) => setPrompt(e.target.value)}
+        className="min-h-[260px] w-full rounded-md border bg-background p-3 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+      />
+      <Button disabled={!dirty} onClick={() => onSave({ system_prompt: prompt })}>
+        Save
+      </Button>
+    </TabShell>
+  );
+}
+
+function RuntimeTab({
+  agent,
+  onSave,
+}: {
+  agent: AgentDetail;
+  onSave: (patch: Partial<AgentDetail>) => void;
+}) {
+  const [mode, setMode] = useState<AgentHandlingMode>(agent.message_handling_mode);
+  const [greeting, setGreeting] = useState(agent.auto_greeting ?? '');
+  const [autoAccept, setAutoAccept] = useState(agent.auto_accept_friend_requests);
+  const dirty =
+    mode !== agent.message_handling_mode ||
+    (greeting || null) !== agent.auto_greeting ||
+    autoAccept !== agent.auto_accept_friend_requests;
+
+  return (
+    <TabShell title="Runtime" description="When and how the agent processes messages.">
+      <Field label="Message handling mode">
+        <div className="flex flex-wrap gap-2">
+          {HANDLING_MODES.map((m) => (
+            <Button
+              type="button"
+              key={m}
+              variant={mode === m ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setMode(m)}
+            >
+              {m}
+            </Button>
+          ))}
+        </div>
+      </Field>
+      <Field label="Auto greeting (first message to a new contact)">
+        <Input value={greeting} onChange={(e) => setGreeting(e.target.value)} />
+      </Field>
+      <Field label="Auto-accept friend requests">
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={autoAccept}
+            onChange={(e) => setAutoAccept(e.target.checked)}
+          />
+          Accept incoming friend requests automatically
+        </label>
+      </Field>
+      <Button
+        disabled={!dirty}
+        onClick={() =>
+          onSave({
+            message_handling_mode: mode,
+            auto_greeting: greeting.length ? greeting : null,
+            auto_accept_friend_requests: autoAccept,
+          })
+        }
+      >
+        Save
+      </Button>
+    </TabShell>
+  );
+}
+
+function LocksTab({
+  agent,
+  onSave,
+}: {
+  agent: AgentDetail;
+  onSave: (patch: Partial<AgentDetail>) => void;
+}) {
+  const [locks, setLocks] = useState<LockableField[]>(agent.field_locks);
+  const dirty =
+    locks.length !== agent.field_locks.length || locks.some((l) => !agent.field_locks.includes(l));
+
+  const toggle = (field: LockableField) =>
+    setLocks((prev) => (prev.includes(field) ? prev.filter((f) => f !== field) : [...prev, field]));
+
+  return (
+    <TabShell
+      title="Field locks"
+      description="Locked fields can only be edited by you — the agent cannot self-modify them."
+    >
+      <div className="space-y-2">
+        {LOCKABLE_FIELDS.map((f) => (
+          <label key={f} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={locks.includes(f)} onChange={() => toggle(f)} />
+            <code className="text-muted-foreground">{f}</code>
+          </label>
+        ))}
+      </div>
+      <Button disabled={!dirty} onClick={() => onSave({ field_locks: locks })}>
+        Save
+      </Button>
+    </TabShell>
+  );
+}
+
+function ApiKeyTab({
+  agent,
+  onReset,
+  resetting,
+}: {
+  agent: AgentDetail;
+  onReset: () => void;
+  resetting: boolean;
+}) {
+  return (
+    <TabShell
+      title="API key"
+      description="The agent SDK authenticates with this key. Reset rotates it — the old key is revoked immediately."
+    >
+      <Field label="Current prefix">
+        <code className="rounded bg-muted px-2 py-1 text-sm">{agent.api_key_prefix ?? '—'}</code>
+      </Field>
+      <Field label="Last used">
+        <span className="text-sm text-muted-foreground">
+          {agent.api_key_last_used_at
+            ? formatDistanceToNowStrict(new Date(agent.api_key_last_used_at), { addSuffix: true })
+            : 'Never'}
+        </span>
+      </Field>
+      <Button variant="outline" onClick={onReset} disabled={resetting}>
+        Reset API key
+      </Button>
+    </TabShell>
+  );
+}
+
+function DangerTab({ handle, onDelete }: { handle: string; onDelete: () => void }) {
+  const [confirm, setConfirm] = useState('');
+  const ok = confirm === handle;
+  return (
+    <TabShell title="Danger zone" description="Irreversible. Proceed with care.">
+      <p className="text-sm text-muted-foreground">
+        Type <code className="font-mono">{handle}</code> to confirm deletion.
+      </p>
+      <Input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder={handle} />
+      <Button variant="outline" disabled={!ok} onClick={onDelete}>
+        Delete agent
+      </Button>
+    </TabShell>
+  );
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <Label>{label}</Label>
+      {children}
+    </div>
+  );
+}

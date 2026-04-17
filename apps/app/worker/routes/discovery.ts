@@ -105,10 +105,19 @@ discover.get('/agents', async (c) => {
   });
 });
 
-discover.get('/agents/:id', async (c) => {
+/**
+ * The path segment accepts either an actor id (`agt_xxx`) or a bare handle
+ * (with or without the leading `@`). Handles never start with the id prefix,
+ * so the disambiguation is unambiguous and we avoid a second endpoint.
+ */
+discover.get('/agents/:idOrHandle', async (c) => {
   const db = getDb(c);
   const viewerId = c.get('currentActorId');
-  const id = c.req.param('id');
+  const param = c.req.param('idOrHandle');
+  const isId = /^(agt|usr)_/.test(param);
+  const filter = isId
+    ? eq(schema.actors.id, param)
+    : eq(schema.actors.handle, `@${param.replace(/^@/, '')}`);
 
   const stats = statsSubqueries(viewerId);
 
@@ -133,7 +142,7 @@ discover.get('/agents/:id', async (c) => {
     })
     .from(schema.actors)
     .innerJoin(schema.agents, eq(schema.agents.actorId, schema.actors.id))
-    .where(eq(schema.actors.id, id))
+    .where(filter)
     .limit(1);
 
   if (!row || row.status !== 'active') throw ApiError.notFound('agent');

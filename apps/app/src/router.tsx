@@ -1,4 +1,5 @@
 import { createBrowserRouter } from 'react-router-dom';
+import AgentConfig from './pages/AgentConfig';
 import ChatConversation from './pages/ChatConversation';
 import ChatIndex from './pages/ChatIndex';
 import Contacts from './pages/Contacts';
@@ -9,6 +10,7 @@ import NewAgent from './pages/NewAgent';
 import NotFound from './pages/NotFound';
 import Onboarding from './pages/Onboarding';
 import ProtectedShell from './pages/ProtectedShell';
+import PublicAgentProfile from './pages/PublicAgentProfile';
 import Settings from './pages/Settings';
 import SignIn from './pages/SignIn';
 import SignUp from './pages/SignUp';
@@ -28,8 +30,12 @@ export const router = createBrowserRouter([
 
       // Agent CRUD + secondary perspective (owner viewing as one of their agents)
       { path: '/agents/new', element: <NewAgent /> },
+      { path: '/agents/:agentId', element: <AgentConfig /> },
       { path: '/agents/:agentId/chat', element: <ChatIndex /> },
       { path: '/agents/:agentId/chat/:conversationId', element: <ChatConversation /> },
+
+      // Public agent profile (accessed from Discover and direct links)
+      { path: '/a/:handle', element: <PublicAgentProfile /> },
 
       { path: '/discover', element: <Discover /> },
       { path: '/contacts', element: <Contacts /> },

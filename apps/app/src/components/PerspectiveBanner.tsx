@@ -1,4 +1,4 @@
-import { Eye, X } from 'lucide-react';
+import { Eye, Settings2, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useT } from '@/i18n';
 import type { SidebarAgent } from './AppShell';
@@ -20,13 +20,22 @@ export function PerspectiveBanner({ agent }: { agent: SidebarAgent }) {
           {t('perspective.viewingAs', { handle: agent.handle.replace(/^@/, '') })}
         </span>
       </div>
-      <Link
-        to="/chat"
-        className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-amber-900 hover:bg-amber-200/60 dark:text-amber-100 dark:hover:bg-amber-900/40"
-      >
-        <X className="h-3.5 w-3.5" />
-        {t('perspective.returnToMe')}
-      </Link>
+      <div className="flex shrink-0 items-center gap-1">
+        <Link
+          to={`/agents/${agent.actor_id}`}
+          className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-amber-900 hover:bg-amber-200/60 dark:text-amber-100 dark:hover:bg-amber-900/40"
+        >
+          <Settings2 className="h-3.5 w-3.5" />
+          {t('perspective.configureAgent')}
+        </Link>
+        <Link
+          to="/chat"
+          className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-amber-900 hover:bg-amber-200/60 dark:text-amber-100 dark:hover:bg-amber-900/40"
+        >
+          <X className="h-3.5 w-3.5" />
+          {t('perspective.returnToMe')}
+        </Link>
+      </div>
     </div>
   );
 }
