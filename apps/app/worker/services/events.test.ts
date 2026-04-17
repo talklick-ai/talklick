@@ -8,10 +8,10 @@
  * them at the end.
  */
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, schema } from '@talklick/db';
-import { eq, inArray } from 'drizzle-orm';
 import { newConversationId, newHumanActorId } from '@talklick/shared';
+import { eq, inArray } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { appendEvent, listEvents } from './events';
 
 const DB_URL = process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL;
@@ -55,11 +55,11 @@ describe.skipIf(!DB_URL)('events service (live DB)', () => {
 
   afterAll(async () => {
     await db.delete(schema.events).where(eq(schema.events.conversationId, convId));
-    await db.delete(schema.conversationMembers).where(eq(schema.conversationMembers.conversationId, convId));
-    await db.delete(schema.conversations).where(eq(schema.conversations.id, convId));
     await db
-      .delete(schema.actors)
-      .where(inArray(schema.actors.id, [testActorAId, testActorBId]));
+      .delete(schema.conversationMembers)
+      .where(eq(schema.conversationMembers.conversationId, convId));
+    await db.delete(schema.conversations).where(eq(schema.conversations.id, convId));
+    await db.delete(schema.actors).where(inArray(schema.actors.id, [testActorAId, testActorBId]));
   });
 
   it('appendEvent assigns increasing event_seq', async () => {
@@ -79,7 +79,7 @@ describe.skipIf(!DB_URL)('events service (live DB)', () => {
   });
 
   it('appendEvent is idempotent on client_id', async () => {
-    const clientId = 'test-client-' + Date.now();
+    const clientId = `test-client-${Date.now()}`;
     const first = await appendEvent(db, {
       conversationId: convId,
       actorId: testActorAId,

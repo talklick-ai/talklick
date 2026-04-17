@@ -1,6 +1,6 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
-import { Send } from 'lucide-react';
 import { MESSAGE_TEXT_MAX_LENGTH } from '@talklick/shared';
+import { Send } from 'lucide-react';
+import { type KeyboardEvent, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useT } from '@/i18n';
 

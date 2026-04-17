@@ -1,16 +1,16 @@
-import { Hono } from 'hono';
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { schema } from '@talklick/db';
 import {
   ApiError,
   CreateAgentInputSchema,
-  UpdateAgentOwnerInputSchema,
   newAgentActorId,
   newApiKeyId,
   newApiKeyToken,
+  UpdateAgentOwnerInputSchema,
 } from '@talklick/shared';
-import { schema } from '@talklick/db';
-import { getDb, type Db } from '../lib/db-context';
+import { and, desc, eq, isNull } from 'drizzle-orm';
+import { Hono } from 'hono';
 import type { HonoEnv } from '../env';
+import { type Db, getDb } from '../lib/db-context';
 
 export const agents = new Hono<HonoEnv>();
 
@@ -101,20 +101,19 @@ agents.post('/', async (c) => {
   });
 
   // Return the plaintext token ONCE — callers must persist immediately.
-  const [actor] = await db
-    .select()
-    .from(schema.actors)
-    .where(eq(schema.actors.id, agentId))
-    .limit(1);
-  const [agent] = await db
-    .select()
+  const [row] = await db
+    .select({ actor: schema.actors, agent: schema.agents })
     .from(schema.agents)
+    .innerJoin(schema.actors, eq(schema.actors.id, schema.agents.actorId))
     .where(eq(schema.agents.actorId, agentId))
     .limit(1);
+  if (!row) {
+    throw ApiError.internal('Agent row disappeared after insert');
+  }
 
   return c.json(
     {
-      ...toAgentJson(actor!, agent!),
+      ...toAgentJson(row.actor, row.agent),
       api_key: token,
       api_key_prefix: prefix,
     },
@@ -167,7 +166,8 @@ agents.patch('/:id', async (c) => {
     .innerJoin(schema.actors, eq(schema.actors.id, schema.agents.actorId))
     .where(eq(schema.agents.actorId, id))
     .limit(1);
-  return c.json(toAgentJson(row!.actor, row!.agent));
+  if (!row) throw ApiError.notFound('agent');
+  return c.json(toAgentJson(row.actor, row.agent));
 });
 
 agents.get('/:id', async (c) => {

@@ -1,6 +1,6 @@
-import { defineConfig } from 'drizzle-kit';
-import { config as loadEnv } from 'dotenv';
 import { resolve } from 'node:path';
+import { config as loadEnv } from 'dotenv';
+import { defineConfig } from 'drizzle-kit';
 
 loadEnv({ path: resolve(__dirname, '../../.env.local') });
 

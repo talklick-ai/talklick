@@ -1,9 +1,0 @@
-node_modules
-.turbo
-.wrangler
-dist
-build
-coverage
-.references
-pnpm-lock.yaml
-drizzle/meta

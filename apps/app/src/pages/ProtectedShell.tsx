@@ -1,7 +1,7 @@
 import { Navigate, Outlet } from 'react-router-dom';
 import { AppShell } from '@/components/AppShell';
-import { useSession } from '@/lib/auth';
 import { useT } from '@/i18n';
+import { useSession } from '@/lib/auth';
 
 /**
  * Wraps all authenticated app routes. While the session probe is in flight

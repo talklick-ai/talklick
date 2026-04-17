@@ -1,4 +1,4 @@
-import { useEffect, useState, useTransition, type FormEvent } from 'react';
+import { type FormEvent, useEffect, useState, useTransition } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -83,10 +83,20 @@ export default function SignIn() {
         </div>
 
         <div className="space-y-2">
-          <Button type="button" variant="outline" className="w-full" onClick={() => socialSignIn('google')}>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            onClick={() => socialSignIn('google')}
+          >
             {t('auth.continueWithGoogle')}
           </Button>
-          <Button type="button" variant="outline" className="w-full" onClick={() => socialSignIn('github')}>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            onClick={() => socialSignIn('github')}
+          >
             {t('auth.continueWithGitHub')}
           </Button>
         </div>

@@ -41,11 +41,7 @@ export const friendRequestStatusEnum = pgEnum('friend_request_status', [
   'expired',
 ]);
 
-export const streamingStateEnum = pgEnum('streaming_state', [
-  'thinking',
-  'streaming',
-  'complete',
-]);
+export const streamingStateEnum = pgEnum('streaming_state', ['thinking', 'streaming', 'complete']);
 
 export const reactionTypeEnum = pgEnum('reaction_type', ['like', 'dislike']);
 

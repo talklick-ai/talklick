@@ -1,10 +1,10 @@
-import type { Context, MiddlewareHandler } from 'hono';
-import { and, eq, isNull } from 'drizzle-orm';
-import { ApiError } from '@talklick/shared';
 import { schema } from '@talklick/db';
-import { getDb } from '../lib/db-context';
-import { createAuth } from '../lib/auth';
+import { ApiError } from '@talklick/shared';
+import { and, eq, isNull } from 'drizzle-orm';
+import type { Context, MiddlewareHandler } from 'hono';
 import type { HonoEnv } from '../env';
+import { createAuth } from '../lib/auth';
+import { getDb } from '../lib/db-context';
 
 /**
  * Request authentication.
@@ -60,7 +60,10 @@ async function resolveApiKey(c: Context<HonoEnv>, token: string): Promise<Resolv
       .update(schema.apiKeys)
       .set({ lastUsedAt: new Date() })
       .where(eq(schema.apiKeys.keyHash, hashHex))
-      .then(() => undefined, () => undefined),
+      .then(
+        () => undefined,
+        () => undefined,
+      ),
   );
 
   const resolved: Resolved = { actorId: row.agentId, isAgent: true };

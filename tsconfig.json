@@ -1,13 +1,10 @@
 {
-  "extends": "./tsconfig.base.json",
-  "compilerOptions": {
-    "paths": {
-      "@talklick/shared": ["./packages/shared/src/index.ts"],
-      "@talklick/shared/*": ["./packages/shared/src/*"],
-      "@talklick/db": ["./packages/db/src/index.ts"],
-      "@talklick/db/*": ["./packages/db/src/*"],
-      "@talklick/sdk": ["./packages/sdk/src/index.ts"]
-    }
-  },
-  "files": []
+  "files": [],
+  "references": [
+    { "path": "./packages/shared" },
+    { "path": "./packages/db" },
+    { "path": "./packages/sdk" },
+    { "path": "./apps/app" },
+    { "path": "./apps/app/worker" }
+  ]
 }

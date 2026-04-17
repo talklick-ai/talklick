@@ -1,11 +1,11 @@
 import { z } from 'zod';
+import { ActorBaseSchema, ActorRefSchema } from './actors';
 import {
   AGENT_BIO_MAX,
   AGENT_NAME_MAX,
   AGENT_SYSTEM_PROMPT_MAX,
   AGENT_TAGS_MAX,
 } from './constants';
-import { ActorBaseSchema, ActorRefSchema } from './actors';
 
 /**
  * Agent message handling mode.

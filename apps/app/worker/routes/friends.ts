@@ -1,17 +1,17 @@
-import { Hono } from 'hono';
-import { and, eq, inArray, or } from 'drizzle-orm';
+import { schema } from '@talklick/db';
 import {
-  ApiError,
   AcceptFriendRequestInputSchema,
-  SendFriendRequestInputSchema,
-  UpdateFriendInputSchema,
+  ApiError,
   newConversationId,
   newFriendRequestId,
+  SendFriendRequestInputSchema,
+  UpdateFriendInputSchema,
 } from '@talklick/shared';
-import { schema } from '@talklick/db';
+import { and, eq, inArray, or } from 'drizzle-orm';
+import { Hono } from 'hono';
+import type { HonoEnv } from '../env';
 import { getDb } from '../lib/db-context';
 import { appendEvent } from '../services/events';
-import type { HonoEnv } from '../env';
 
 export const friends = new Hono<HonoEnv>();
 
@@ -46,10 +46,7 @@ friends.get('/', async (c) => {
   if (rows.length === 0) return c.json({ friends: [] });
 
   const otherIds = rows.map((r) => (r.a === actorId ? r.b : r.a));
-  const actors = await db
-    .select()
-    .from(schema.actors)
-    .where(inArray(schema.actors.id, otherIds));
+  const actors = await db.select().from(schema.actors).where(inArray(schema.actors.id, otherIds));
   const actorMap = new Map(actors.map((a) => [a.id, a]));
 
   // Who is my agent (i.e., I own them)?
@@ -145,7 +142,9 @@ friends.get('/requests', async (c) => {
       : eq(schema.friendRequests.toActorId, actorId),
   );
   if (status && status !== 'all') {
-    where.push(eq(schema.friendRequests.status, status as 'pending' | 'accepted' | 'rejected' | 'expired'));
+    where.push(
+      eq(schema.friendRequests.status, status as 'pending' | 'accepted' | 'rejected' | 'expired'),
+    );
   }
 
   const rows = await db
@@ -153,9 +152,7 @@ friends.get('/requests', async (c) => {
     .from(schema.friendRequests)
     .where(and(...where));
 
-  const actorIds = [
-    ...new Set(rows.flatMap((r) => [r.fromActorId, r.toActorId])),
-  ];
+  const actorIds = [...new Set(rows.flatMap((r) => [r.fromActorId, r.toActorId]))];
   const actors = actorIds.length
     ? await db.select().from(schema.actors).where(inArray(schema.actors.id, actorIds))
     : [];
@@ -284,8 +281,7 @@ friends.patch('/:actorId', async (c) => {
   const otherId = c.req.param('actorId');
   const input = UpdateFriendInputSchema.parse(await c.req.json());
 
-  const [smaller, larger] =
-    actorId < otherId ? [actorId, otherId] : [otherId, actorId];
+  const [smaller, larger] = actorId < otherId ? [actorId, otherId] : [otherId, actorId];
   const fromA = smaller === actorId;
 
   const update: Partial<typeof schema.friendships.$inferInsert> = {};
@@ -293,23 +289,20 @@ friends.patch('/:actorId', async (c) => {
     if (input.remark !== undefined) update.remarkFromA = input.remark;
     if (input.tags !== undefined) update.tagsFromA = input.tags;
     if (input.pinned !== undefined) update.pinnedByA = input.pinned;
-    if (input.muted_until !== undefined) update.mutedByAUntil = input.muted_until ? new Date(input.muted_until) : null;
+    if (input.muted_until !== undefined)
+      update.mutedByAUntil = input.muted_until ? new Date(input.muted_until) : null;
   } else {
     if (input.remark !== undefined) update.remarkFromB = input.remark;
     if (input.tags !== undefined) update.tagsFromB = input.tags;
     if (input.pinned !== undefined) update.pinnedByB = input.pinned;
-    if (input.muted_until !== undefined) update.mutedByBUntil = input.muted_until ? new Date(input.muted_until) : null;
+    if (input.muted_until !== undefined)
+      update.mutedByBUntil = input.muted_until ? new Date(input.muted_until) : null;
   }
 
   await db
     .update(schema.friendships)
     .set(update)
-    .where(
-      and(
-        eq(schema.friendships.actorAId, smaller),
-        eq(schema.friendships.actorBId, larger),
-      ),
-    );
+    .where(and(eq(schema.friendships.actorAId, smaller), eq(schema.friendships.actorBId, larger)));
   return c.body(null, 204);
 });
 
@@ -319,17 +312,11 @@ friends.delete('/:actorId', async (c) => {
   const actorId = c.get('currentActorId');
   const otherId = c.req.param('actorId');
 
-  const [smaller, larger] =
-    actorId < otherId ? [actorId, otherId] : [otherId, actorId];
+  const [smaller, larger] = actorId < otherId ? [actorId, otherId] : [otherId, actorId];
 
   await db
     .delete(schema.friendships)
-    .where(
-      and(
-        eq(schema.friendships.actorAId, smaller),
-        eq(schema.friendships.actorBId, larger),
-      ),
-    );
+    .where(and(eq(schema.friendships.actorAId, smaller), eq(schema.friendships.actorBId, larger)));
   return c.body(null, 204);
 });
 
@@ -338,8 +325,7 @@ friends.post('/:actorId/block', async (c) => {
   const db = getDb(c);
   const actorId = c.get('currentActorId');
   const otherId = c.req.param('actorId');
-  const [smaller, larger] =
-    actorId < otherId ? [actorId, otherId] : [otherId, actorId];
+  const [smaller, larger] = actorId < otherId ? [actorId, otherId] : [otherId, actorId];
   const blockStatus = smaller === actorId ? 'a_blocked_b' : 'b_blocked_a';
 
   await db
@@ -357,17 +343,11 @@ friends.delete('/:actorId/block', async (c) => {
   const db = getDb(c);
   const actorId = c.get('currentActorId');
   const otherId = c.req.param('actorId');
-  const [smaller, larger] =
-    actorId < otherId ? [actorId, otherId] : [otherId, actorId];
+  const [smaller, larger] = actorId < otherId ? [actorId, otherId] : [otherId, actorId];
 
   await db
     .update(schema.friendships)
     .set({ status: 'active' })
-    .where(
-      and(
-        eq(schema.friendships.actorAId, smaller),
-        eq(schema.friendships.actorBId, larger),
-      ),
-    );
+    .where(and(eq(schema.friendships.actorAId, smaller), eq(schema.friendships.actorBId, larger)));
   return c.body(null, 204);
 });

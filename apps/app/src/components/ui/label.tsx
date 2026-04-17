@@ -1,5 +1,5 @@
-import { forwardRef, type ComponentPropsWithoutRef, type ElementRef } from 'react';
 import * as LabelPrimitive from '@radix-ui/react-label';
+import { type ComponentPropsWithoutRef, type ElementRef, forwardRef } from 'react';
 import { cn } from '@/lib/utils';
 
 export const Label = forwardRef<

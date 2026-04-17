@@ -1,10 +1,10 @@
-import { Hono } from 'hono';
-import { and, eq } from 'drizzle-orm';
-import { SetReactionInputSchema } from '@talklick/shared';
 import { schema } from '@talklick/db';
+import { SetReactionInputSchema } from '@talklick/shared';
+import { and, eq } from 'drizzle-orm';
+import { Hono } from 'hono';
+import type { HonoEnv } from '../env';
 import { getDb } from '../lib/db-context';
 import { bumpReactionCount } from '../services/events';
-import type { HonoEnv } from '../env';
 
 export const eventReactions = new Hono<HonoEnv>();
 export const actorReactions = new Hono<HonoEnv>();

@@ -2,20 +2,20 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 import type { HonoEnv } from './env';
-import { onErrorHandler } from './middleware/error';
-import { authMiddleware } from './middleware/auth';
-import { getDb } from './lib/db-context';
 import { createAuth } from './lib/auth';
-import { self } from './routes/self';
-import { me } from './routes/me';
+import { getDb } from './lib/db-context';
+import { authMiddleware } from './middleware/auth';
+import { onErrorHandler } from './middleware/error';
 import { agents } from './routes/agents';
 import { conversations } from './routes/conversations';
+import { discover } from './routes/discovery';
 import { conversationEvents, eventsRouter } from './routes/events';
 import { friends } from './routes/friends';
-import { discover } from './routes/discovery';
-import { eventReactions, actorReactions } from './routes/reactions';
-import { reports } from './routes/reports';
 import { registerMcp } from './routes/mcp';
+import { me } from './routes/me';
+import { actorReactions, eventReactions } from './routes/reactions';
+import { reports } from './routes/reports';
+import { self } from './routes/self';
 
 const app = new Hono<HonoEnv>();
 
@@ -46,9 +46,7 @@ app.get('/health', (c) => c.json({ status: 'healthy', env: c.env.ENVIRONMENT }))
 // ───────────────────── Auth (Better Auth) ─────────────────────
 // Better Auth owns /api/auth/* entirely — email/password, OAuth callbacks,
 // session endpoints. Runs before the authenticated-API middleware stack.
-app.on(['GET', 'POST'], '/api/auth/*', (c) =>
-  createAuth(c.env, getDb(c)).handler(c.req.raw),
-);
+app.on(['GET', 'POST'], '/api/auth/*', (c) => createAuth(c.env, getDb(c)).handler(c.req.raw));
 
 // ───────────────────── Public API ─────────────────────
 app.get('/v1/public/ping', (c) => c.json({ pong: true, at: new Date().toISOString() }));

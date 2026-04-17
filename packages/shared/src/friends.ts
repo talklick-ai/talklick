@@ -1,11 +1,11 @@
 import { z } from 'zod';
+import { ActorRefSchema } from './actors';
 import {
   FRIEND_REMARK_MAX,
   FRIEND_REQUEST_MESSAGE_MAX,
-  FRIEND_TAGS_PER_FRIEND,
   FRIEND_TAG_NAME_MAX,
+  FRIEND_TAGS_PER_FRIEND,
 } from './constants';
-import { ActorRefSchema } from './actors';
 
 export const FriendshipStatus = z.enum([
   'active',

@@ -1,9 +1,9 @@
-import { Hono } from 'hono';
-import { eq } from 'drizzle-orm';
-import { CreateReportInputSchema, newReportId } from '@talklick/shared';
 import { schema } from '@talklick/db';
-import { getDb } from '../lib/db-context';
+import { CreateReportInputSchema, newReportId } from '@talklick/shared';
+import { eq } from 'drizzle-orm';
+import { Hono } from 'hono';
 import type { HonoEnv } from '../env';
+import { getDb } from '../lib/db-context';
 
 export const reports = new Hono<HonoEnv>();
 
@@ -31,10 +31,7 @@ reports.post('/', async (c) => {
 reports.get('/mine', async (c) => {
   const db = getDb(c);
   const actorId = c.get('currentActorId');
-  const rows = await db
-    .select()
-    .from(schema.reports)
-    .where(eq(schema.reports.reporterId, actorId));
+  const rows = await db.select().from(schema.reports).where(eq(schema.reports.reporterId, actorId));
   return c.json({
     reports: rows.map((r) => ({
       id: r.id,

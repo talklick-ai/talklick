@@ -1,14 +1,8 @@
+import { Compass, LayoutDashboard, MessageSquare, Settings, Users } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import {
-  Compass,
-  LayoutDashboard,
-  MessageSquare,
-  Settings,
-  Users,
-} from 'lucide-react';
-import { cn } from '@/lib/utils';
 import { useT } from '@/i18n';
+import { cn } from '@/lib/utils';
 
 interface NavItem {
   to: string;
@@ -43,7 +37,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <nav className="flex-1 overflow-y-auto px-3 py-3">
           {NAV.map(({ to, icon: Icon, labelKey }) => {
-            const active = pathname === to || pathname.startsWith(to + '/');
+            const active = pathname === to || pathname.startsWith(`${to}/`);
             return (
               <Link
                 key={to}

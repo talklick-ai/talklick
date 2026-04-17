@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+
 import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { EventRenderer } from './EventRenderer';
 import type { Event } from '@talklick/shared';
+import { EventRenderer } from './EventRenderer';
 
 function makeEvent(overrides: Partial<Event> & { type: Event['type'] }): Event {
   const base: Event = {
@@ -57,9 +58,7 @@ describe('EventRenderer', () => {
   });
 
   it('returns null for unknown event types', () => {
-    const { container } = render(
-      <EventRenderer event={makeEvent({ type: 'agent.resumed' })} />,
-    );
+    const { container } = render(<EventRenderer event={makeEvent({ type: 'agent.resumed' })} />);
     expect(container.textContent).toContain('back online');
   });
 });

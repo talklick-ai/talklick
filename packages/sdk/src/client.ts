@@ -83,7 +83,8 @@ export class TalklickClient {
       signal: opts.signal,
     });
     if (!res.ok) {
-      let body: { error?: { code?: string; message?: string; details?: Record<string, unknown> } } = {};
+      let body: { error?: { code?: string; message?: string; details?: Record<string, unknown> } } =
+        {};
       try {
         body = await res.json();
       } catch {
@@ -120,7 +121,8 @@ export class TalklickClient {
     }): Promise<{ conversations: ConversationListItem[]; next_cursor: string | null }> =>
       this.request('GET', '/v1/conversations', { query: opts }),
 
-    get: (id: string): Promise<ConversationDetail> => this.request('GET', `/v1/conversations/${id}`),
+    get: (id: string): Promise<ConversationDetail> =>
+      this.request('GET', `/v1/conversations/${id}`),
 
     create: (input: CreateConversationInput): Promise<Conversation> =>
       this.request('POST', '/v1/conversations', { body: input }),
@@ -135,8 +137,7 @@ export class TalklickClient {
 
     hide: (id: string): Promise<void> => this.request('DELETE', `/v1/conversations/${id}`),
 
-    clear: (id: string): Promise<void> =>
-      this.request('POST', `/v1/conversations/${id}/clear`),
+    clear: (id: string): Promise<void> => this.request('POST', `/v1/conversations/${id}/clear`),
   };
 
   // ======================== Messages & Events ========================
@@ -177,9 +178,7 @@ export class TalklickClient {
       scheduled_trigger_at: string;
     }> => this.request('POST', `/v1/conversations/${conversationId}/defer`, { body: input }),
 
-    withdraw: (
-      eventId: string,
-    ): Promise<{ event_id_of_withdrawal: string; created_at: string }> =>
+    withdraw: (eventId: string): Promise<{ event_id_of_withdrawal: string; created_at: string }> =>
       this.request('DELETE', `/v1/events/${eventId}`),
   };
 
@@ -189,7 +188,8 @@ export class TalklickClient {
     list: (opts?: {
       type?: 'all' | 'human' | 'agent';
       tag?: string;
-    }): Promise<{ friends: FriendListItem[] }> => this.request('GET', '/v1/friends', { query: opts }),
+    }): Promise<{ friends: FriendListItem[] }> =>
+      this.request('GET', '/v1/friends', { query: opts }),
 
     sendRequest: (
       input: SendFriendRequestInput,
@@ -213,8 +213,7 @@ export class TalklickClient {
 
     remove: (actorId: string): Promise<void> => this.request('DELETE', `/v1/friends/${actorId}`),
 
-    block: (actorId: string): Promise<void> =>
-      this.request('POST', `/v1/friends/${actorId}/block`),
+    block: (actorId: string): Promise<void> => this.request('POST', `/v1/friends/${actorId}/block`),
 
     unblock: (actorId: string): Promise<void> =>
       this.request('DELETE', `/v1/friends/${actorId}/block`),

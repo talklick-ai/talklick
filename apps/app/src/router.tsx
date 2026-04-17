@@ -1,17 +1,17 @@
 import { createBrowserRouter } from 'react-router-dom';
+import ChatConversation from './pages/ChatConversation';
+import ChatIndex from './pages/ChatIndex';
+import Contacts from './pages/Contacts';
+import Dashboard from './pages/Dashboard';
+import Discover from './pages/Discover';
 import Landing from './pages/Landing';
+import NewAgent from './pages/NewAgent';
+import NotFound from './pages/NotFound';
+import Onboarding from './pages/Onboarding';
+import ProtectedShell from './pages/ProtectedShell';
+import Settings from './pages/Settings';
 import SignIn from './pages/SignIn';
 import SignUp from './pages/SignUp';
-import Onboarding from './pages/Onboarding';
-import NotFound from './pages/NotFound';
-import ProtectedShell from './pages/ProtectedShell';
-import Dashboard from './pages/Dashboard';
-import Settings from './pages/Settings';
-import Contacts from './pages/Contacts';
-import Discover from './pages/Discover';
-import ChatIndex from './pages/ChatIndex';
-import ChatConversation from './pages/ChatConversation';
-import NewAgent from './pages/NewAgent';
 
 export const router = createBrowserRouter([
   { path: '/', element: <Landing /> },

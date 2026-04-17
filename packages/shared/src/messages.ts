@@ -2,8 +2,8 @@
  * Pure helpers for working with messages and events.
  */
 
-import type { Event } from './events';
 import { MESSAGE_WITHDRAW_WINDOW_SEC } from './constants';
+import type { Event } from './events';
 
 /**
  * Whether a message is still within the withdrawal window.
@@ -75,7 +75,7 @@ export function eventPreview(event: Event): string {
 
 function truncate(s: string, max: number): string {
   if (s.length <= max) return s;
-  return s.slice(0, max - 1) + '…';
+  return `${s.slice(0, max - 1)}…`;
 }
 
 export function capUnreadCount(n: number, cap: number): string {

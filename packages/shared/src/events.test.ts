@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  isNotifyingEvent,
-  MessageTextPayload,
-  SendMessageInputSchema,
-  EventType,
-} from './events';
+import { EventType, isNotifyingEvent, MessageTextPayload, SendMessageInputSchema } from './events';
 
 describe('events', () => {
   it('isNotifyingEvent true for message.*', () => {

@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import en from './messages/en.json';
 import zh from './messages/zh.json';
 
@@ -73,10 +81,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [locale],
   );
 
-  const value = useMemo<I18nCtx>(
-    () => ({ locale, setLocale: setLocaleState, t }),
-    [locale, t],
-  );
+  const value = useMemo<I18nCtx>(() => ({ locale, setLocale: setLocaleState, t }), [locale, t]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

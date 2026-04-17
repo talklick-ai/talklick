@@ -1,15 +1,15 @@
-import { Hono } from 'hono';
-import { and, desc, eq, isNull, lt, sql } from 'drizzle-orm';
+import { schema } from '@talklick/db';
 import {
   ApiError,
   CreateConversationInputSchema,
-  UpdateMySettingsInputSchema,
   newConversationId,
+  UpdateMySettingsInputSchema,
 } from '@talklick/shared';
-import { schema } from '@talklick/db';
+import { and, desc, eq, isNull, lt, sql } from 'drizzle-orm';
+import { Hono } from 'hono';
+import type { HonoEnv } from '../env';
 import { getDb } from '../lib/db-context';
 import { appendEvent, requireActiveMember } from '../services/events';
-import type { HonoEnv } from '../env';
 
 export const conversations = new Hono<HonoEnv>();
 
@@ -68,7 +68,8 @@ conversations.get('/', async (c) => {
 
   const hasMore = rows.length > limit;
   const page = hasMore ? rows.slice(0, limit) : rows;
-  const nextCursor = hasMore ? page[page.length - 1]!.conv.lastEventAt.toISOString() : null;
+  const tail = page[page.length - 1];
+  const nextCursor = hasMore && tail ? tail.conv.lastEventAt.toISOString() : null;
 
   return c.json({
     conversations: page.map(({ conv, pinned, mutedUntil, unread }) => ({
@@ -149,7 +150,8 @@ conversations.post('/', async (c) => {
       .from(schema.conversations)
       .where(eq(schema.conversations.id, id))
       .limit(1);
-    return c.json(toConversationJson(row!));
+    if (!row) throw ApiError.internal('Conversation row disappeared after insert');
+    return c.json(toConversationJson(row));
   }
 
   // Group
@@ -178,7 +180,8 @@ conversations.post('/', async (c) => {
     .from(schema.conversations)
     .where(eq(schema.conversations.id, id))
     .limit(1);
-  return c.json(toConversationJson(row!));
+  if (!row) throw ApiError.internal('Conversation row disappeared after insert');
+  return c.json(toConversationJson(row));
 });
 
 conversations.get('/:id', async (c) => {
@@ -246,7 +249,8 @@ conversations.patch('/:id/my-settings', async (c) => {
   await requireActiveMember(db, id, actorId);
 
   const update: Partial<typeof schema.conversationMembers.$inferInsert> = {};
-  if (input.muted_until !== undefined) update.mutedUntil = input.muted_until ? new Date(input.muted_until) : null;
+  if (input.muted_until !== undefined)
+    update.mutedUntil = input.muted_until ? new Date(input.muted_until) : null;
   if (input.pinned !== undefined) update.pinned = input.pinned;
   if (input.hidden_from_list !== undefined) update.hiddenFromList = input.hidden_from_list;
   if (input.remark !== undefined) update.remark = input.remark;

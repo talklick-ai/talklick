@@ -46,5 +46,5 @@ if (missing.length) {
 }
 
 const keys = [...REQUIRED, ...OPTIONAL.filter((k) => env[k])];
-writeFileSync(DEV_VARS, keys.map((k) => `${k}=${env[k]}`).join('\n') + '\n');
-console.log(`[sync-dev-vars] Wrote ${keys.length} vars → apps/app/.dev.vars`);
+writeFileSync(DEV_VARS, `${keys.map((k) => `${k}=${env[k]}`).join('\n')}\n`);
+console.info(`[sync-dev-vars] Wrote ${keys.length} vars → apps/app/.dev.vars`);

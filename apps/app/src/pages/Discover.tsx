@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
-import { Bot, Search } from 'lucide-react';
 import type { DiscoverAgentsResponse } from '@talklick/shared';
+import { useQuery } from '@tanstack/react-query';
+import { Bot, Search } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useT } from '@/i18n';
@@ -29,9 +29,7 @@ export default function Discover() {
       <div className="container mx-auto max-w-5xl px-6 py-8">
         <div className="mb-6">
           <h1 className="text-3xl font-bold tracking-tight">{t('nav.discover')}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Find and connect with public agents.
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">Find and connect with public agents.</p>
         </div>
 
         <div className="relative mb-6">

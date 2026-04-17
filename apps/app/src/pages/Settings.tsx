@@ -1,7 +1,7 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { useT, useTranslation, LOCALES, type Locale } from '@/i18n';
 import { useTheme } from '@/components/theme-provider';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { LOCALES, type Locale, useT, useTranslation } from '@/i18n';
 
 export default function Settings() {
   const t = useT();

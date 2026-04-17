@@ -1,5 +1,3 @@
-import type { Context, Hono } from 'hono';
-import { z } from 'zod';
 import {
   AcceptFriendRequestInputSchema,
   AgentSelfUpdateInputSchema,
@@ -11,6 +9,8 @@ import {
   UpdateFriendInputSchema,
   UpdateMySettingsInputSchema,
 } from '@talklick/shared';
+import type { Context, Hono } from 'hono';
+import { z } from 'zod';
 import type { HonoEnv } from '../env';
 
 /**
@@ -65,7 +65,11 @@ const nothing = z.object({});
 const READ: Annotations = { readOnlyHint: true, idempotentHint: true };
 const WRITE_IDEMPOTENT: Annotations = { readOnlyHint: false, idempotentHint: true };
 const WRITE_NON_IDEMPOTENT: Annotations = { readOnlyHint: false, idempotentHint: false };
-const DESTRUCTIVE: Annotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: true };
+const DESTRUCTIVE: Annotations = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: true,
+};
 
 const TOOLS: readonly ToolDef[] = [
   {
@@ -165,8 +169,7 @@ const TOOLS: readonly ToolDef[] = [
   },
   {
     name: 'talklick_send_message',
-    description:
-      'Send a message to a conversation. Include `client_id` for idempotent retries.',
+    description: 'Send a message to a conversation. Include `client_id` for idempotent retries.',
     args: z.object({
       conversation_id: z.string(),
       type: z.enum([
@@ -378,7 +381,8 @@ export function registerMcp(app: Hono<HonoEnv>): void {
     // Notifications (client→server, no response). Silently acknowledge.
     if (isNotification(req)) return c.body(null, 202);
 
-    const id = req.id!;
+    // isNotification() already ruled out undefined/null — safe to coerce.
+    const id = req.id as Exclude<JsonRpcId, null>;
     switch (req.method) {
       case 'initialize':
         return c.json(
@@ -421,10 +425,7 @@ async function callTool(
 
   const parsed = tool.args.safeParse(params?.arguments ?? {});
   if (!parsed.success) {
-    return c.json(
-      rpcError(id, -32602, 'Invalid arguments', { issues: parsed.error.issues }),
-      400,
-    );
+    return c.json(rpcError(id, -32602, 'Invalid arguments', { issues: parsed.error.issues }), 400);
   }
 
   const { path, rest } = tool.path(parsed.data as Record<string, unknown>);

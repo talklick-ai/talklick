@@ -1,17 +1,17 @@
-import { Hono } from 'hono';
-import { eq, inArray } from 'drizzle-orm';
+import { schema } from '@talklick/db';
 import {
   ApiError,
+  canWithdraw,
   DeferInputSchema,
+  MESSAGE_WITHDRAW_WINDOW_SEC,
   SendMessageInputSchema,
   SilentInputSchema,
-  canWithdraw,
-  MESSAGE_WITHDRAW_WINDOW_SEC,
 } from '@talklick/shared';
-import { schema } from '@talklick/db';
+import { eq, inArray } from 'drizzle-orm';
+import { Hono } from 'hono';
+import type { HonoEnv } from '../env';
 import { getDb } from '../lib/db-context';
 import { appendEvent, listEvents, requireActiveMember } from '../services/events';
-import type { HonoEnv } from '../env';
 
 export const conversationEvents = new Hono<HonoEnv>();
 
@@ -175,11 +175,7 @@ eventsRouter.delete('/:id', async (c) => {
   const actorId = c.get('currentActorId');
   const id = c.req.param('id');
 
-  const [row] = await db
-    .select()
-    .from(schema.events)
-    .where(eq(schema.events.id, id))
-    .limit(1);
+  const [row] = await db.select().from(schema.events).where(eq(schema.events.id, id)).limit(1);
   if (!row) throw ApiError.notFound('event');
 
   if (row.actorId !== actorId) {

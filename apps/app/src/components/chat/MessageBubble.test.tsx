@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+
 import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { MessageBubble } from './MessageBubble';
 import type { Event } from '@talklick/shared';
+import { MessageBubble } from './MessageBubble';
 
 function makeEvent(overrides: Partial<Event> = {}): Event {
   return {

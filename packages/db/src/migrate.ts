@@ -9,13 +9,13 @@
  *   DATABASE_URL (fallback, pooled connections may not support DDL cleanly)
  */
 
-import { neon } from '@neondatabase/serverless';
-import { drizzle } from 'drizzle-orm/neon-http';
-import { migrate } from 'drizzle-orm/neon-http/migrator';
-import { config as loadEnv } from 'dotenv';
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { neon } from '@neondatabase/serverless';
+import { config as loadEnv } from 'dotenv';
+import { drizzle } from 'drizzle-orm/neon-http';
+import { migrate } from 'drizzle-orm/neon-http/migrator';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -28,8 +28,8 @@ if (!databaseUrl) {
   process.exit(1);
 }
 
-async function main() {
-  const sql = neon(databaseUrl!);
+async function main(url: string) {
+  const sql = neon(url);
   const db = drizzle(sql);
 
   console.info('▶ Running Drizzle migrations...');
@@ -61,7 +61,7 @@ async function main() {
         `${resolve(__dirname, '../drizzle')}:/sql:ro`,
         'postgres:17',
         'psql',
-        databaseUrl!,
+        url,
         '-v',
         'ON_ERROR_STOP=1',
         '-f',
@@ -70,15 +70,13 @@ async function main() {
       { stdio: 'inherit' },
     );
     proc.on('exit', (code) =>
-      code === 0
-        ? res()
-        : rej(new Error(`docker psql exited with code ${code}`)),
+      code === 0 ? res() : rej(new Error(`docker psql exited with code ${code}`)),
     );
   });
   console.info('✓ Post-migration SQL applied');
 }
 
-main().catch((err) => {
+main(databaseUrl).catch((err) => {
   console.error('Migration failed:', err);
   process.exit(1);
 });

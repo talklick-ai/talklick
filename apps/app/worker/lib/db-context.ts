@@ -1,5 +1,5 @@
-import type { Context } from 'hono';
 import { createDb, type Database } from '@talklick/db';
+import type { Context } from 'hono';
 import type { HonoEnv } from '../env';
 
 export type Db = Database;

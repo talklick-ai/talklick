@@ -1,7 +1,7 @@
 import { index, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
 import { actors } from './actors';
-import { events } from './events';
 import { reactionTypeEnum } from './enums';
+import { events } from './events';
 
 export const reactions = pgTable(
   'reactions',

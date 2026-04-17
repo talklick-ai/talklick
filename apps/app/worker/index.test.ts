@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import app from './index';
 import type { Env } from './env';
+import app from './index';
 
 const env: Env = {
   ENVIRONMENT: 'development',

@@ -1,10 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Event } from '@talklick/shared';
-import { apiFetch } from '@/lib/api';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useT } from '@/i18n';
-import { MessageBubble } from './MessageBubble';
-import { EventRenderer } from './EventRenderer';
+import { apiFetch } from '@/lib/api';
 import { Composer } from './Composer';
+import { EventRenderer } from './EventRenderer';
+import { MessageBubble } from './MessageBubble';
 
 interface ConversationDetail {
   id: string;

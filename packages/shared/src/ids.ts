@@ -31,7 +31,9 @@ export const isAgentActorId = (id: string): id is AgentActorId => id.startsWith(
  * Generate an API key — 32 hex chars, prefixed for env detection.
  * Returns both the plaintext (to show user once) and the prefix (for display).
  */
-export const newApiKeyToken = (env: 'live' | 'test' = 'live'): { token: string; prefix: string } => {
+export const newApiKeyToken = (
+  env: 'live' | 'test' = 'live',
+): { token: string; prefix: string } => {
   const raw = makeId() + makeId(); // 32 chars
   const token = `tlk_${env}_${raw}`;
   // Prefix = "tlk_live_" + first 8 chars of raw, for identification in UI

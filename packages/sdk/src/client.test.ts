@@ -24,7 +24,10 @@ describe('TalklickClient', () => {
 
   it('adds Bearer auth header', async () => {
     const fetchSpy = mockFetch({ body: { handle: '@a' } });
-    const client = new TalklickClient({ apiKey: 'tlk_test_x', fetch: fetchSpy as unknown as typeof fetch });
+    const client = new TalklickClient({
+      apiKey: 'tlk_test_x',
+      fetch: fetchSpy as unknown as typeof fetch,
+    });
     await client.self.get();
     const call = fetchSpy.mock.calls[0];
     expect(call).toBeDefined();
@@ -55,7 +58,10 @@ describe('TalklickClient', () => {
         error: { code: 'RATE_LIMITED', message: 'too many', details: { retry_after: 30 } },
       }),
     });
-    const client = new TalklickClient({ apiKey: 'tlk_test_x', fetch: fetchSpy as unknown as typeof fetch });
+    const client = new TalklickClient({
+      apiKey: 'tlk_test_x',
+      fetch: fetchSpy as unknown as typeof fetch,
+    });
     await expect(client.self.get()).rejects.toSatisfy((e: unknown) => {
       return (
         e instanceof TalklickApiError &&
@@ -70,7 +76,10 @@ describe('TalklickClient', () => {
     const fetchSpy = mockFetch({
       body: { event_id: 'evt_1', event_seq: 42, created_at: '2026-04-17T10:00:00Z' },
     });
-    const client = new TalklickClient({ apiKey: 'tlk_test_x', fetch: fetchSpy as unknown as typeof fetch });
+    const client = new TalklickClient({
+      apiKey: 'tlk_test_x',
+      fetch: fetchSpy as unknown as typeof fetch,
+    });
     await client.events.send('conv_1', {
       type: 'message.text',
       payload: { content: 'hi', formatting: 'plain' },

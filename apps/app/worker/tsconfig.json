@@ -1,6 +1,8 @@
 {
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
+    "composite": true,
+    "noEmit": true,
     "target": "ES2022",
     "lib": ["ES2023"],
     "module": "ESNext",
@@ -14,5 +16,6 @@
       "@talklick/db/*": ["../../../packages/db/src/*"]
     }
   },
-  "include": ["./**/*.ts"]
+  "include": ["./**/*.ts"],
+  "references": [{ "path": "../../../packages/shared" }, { "path": "../../../packages/db" }]
 }

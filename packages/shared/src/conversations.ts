@@ -1,10 +1,6 @@
 import { z } from 'zod';
-import {
-  GROUP_ANNOUNCEMENT_MAX,
-  GROUP_DESCRIPTION_MAX,
-  GROUP_NAME_MAX,
-} from './constants';
 import { ActorRefSchema } from './actors';
+import { GROUP_ANNOUNCEMENT_MAX, GROUP_DESCRIPTION_MAX, GROUP_NAME_MAX } from './constants';
 import { EventSchema } from './events';
 
 export const ConversationType = z.enum(['direct', 'group']);

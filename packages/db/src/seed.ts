@@ -4,9 +4,9 @@
  * Idempotent — safe to run multiple times.
  */
 
-import { config as loadEnv } from 'dotenv';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { config as loadEnv } from 'dotenv';
 import { createDb } from './client';
 import { actors, agents } from './schema';
 
@@ -23,8 +23,8 @@ if (!databaseUrl) {
 const PLATFORM_OWNER_ID = 'usr_system_platform';
 const PLATFORM_AGENT_ID = 'agt_system_talklick';
 
-async function main() {
-  const db = createDb(databaseUrl!);
+async function main(url: string) {
+  const db = createDb(url);
 
   // 1. Platform owner (pseudo-user that owns @talklick)
   await db
@@ -74,7 +74,7 @@ async function main() {
   console.info('✓ Platform official agent @talklick ensured');
 }
 
-main()
+main(databaseUrl)
   .then(() => {
     console.info('✓ Seed complete');
     process.exit(0);

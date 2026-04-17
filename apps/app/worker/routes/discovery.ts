@@ -1,9 +1,9 @@
-import { Hono } from 'hono';
-import { and, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
-import { ApiError } from '@talklick/shared';
 import { schema } from '@talklick/db';
-import { getDb } from '../lib/db-context';
+import { ApiError } from '@talklick/shared';
+import { and, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
+import { Hono } from 'hono';
 import type { HonoEnv } from '../env';
+import { getDb } from '../lib/db-context';
 
 export const discover = new Hono<HonoEnv>();
 
@@ -199,7 +199,7 @@ function toAgentCard(row: AgentRow, owner: OwnerRow) {
       last_active_at:
         row.lastActiveAt instanceof Date
           ? row.lastActiveAt.toISOString()
-          : row.lastActiveAt ?? null,
+          : (row.lastActiveAt ?? null),
     },
     is_friend: row.isFriend,
     friend_request_sent: row.friendRequestSent,

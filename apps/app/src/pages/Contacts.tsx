@@ -1,7 +1,7 @@
-import type { ComponentType } from 'react';
+import type { FriendListItem } from '@talklick/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Bot, Users as UsersIcon } from 'lucide-react';
-import type { FriendListItem } from '@talklick/shared';
+import type { ComponentType } from 'react';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 
@@ -58,7 +58,9 @@ function Section({
         {title}
       </h2>
       {items.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{empty}</div>
+        <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+          {empty}
+        </div>
       ) : (
         <div className="space-y-1">
           {items.map((f) => (

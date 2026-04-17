@@ -1,11 +1,11 @@
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 
@@ -104,6 +104,7 @@ export default function NewAgent() {
         <div className="grid gap-4 sm:grid-cols-2">
           {PRESETS.map((p) => (
             <button
+              type="button"
               key={p.id}
               onClick={() => selectPreset(p.id)}
               className="rounded-lg border bg-card p-5 text-left transition-colors hover:border-primary hover:bg-accent/30"

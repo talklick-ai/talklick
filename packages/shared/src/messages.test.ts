@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { canWithdraw, capUnreadCount, eventPreview } from './messages';
 import type { Event } from './events';
+import { canWithdraw, capUnreadCount, eventPreview } from './messages';
 
 function makeEvent(overrides: Partial<Event> & { type: Event['type'] }): Event {
   const base: Event = {

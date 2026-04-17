@@ -1,9 +1,9 @@
-import { Hono } from 'hono';
-import { and, eq, isNull, or, sql } from 'drizzle-orm';
-import { ApiError, MeUpdateInputSchema, type MeResponse, type MeStats } from '@talklick/shared';
 import { schema } from '@talklick/db';
-import { getDb, type Db } from '../lib/db-context';
+import { ApiError, type MeResponse, type MeStats, MeUpdateInputSchema } from '@talklick/shared';
+import { and, eq, isNull, or, sql } from 'drizzle-orm';
+import { Hono } from 'hono';
 import type { HonoEnv } from '../env';
+import { type Db, getDb } from '../lib/db-context';
 
 export const me = new Hono<HonoEnv>();
 
@@ -118,10 +118,7 @@ export async function countFriends(db: Db, actorId: string): Promise<number> {
     schema.friendships,
     and(
       eq(schema.friendships.status, 'active'),
-      or(
-        eq(schema.friendships.actorAId, actorId),
-        eq(schema.friendships.actorBId, actorId),
-      ),
+      or(eq(schema.friendships.actorAId, actorId), eq(schema.friendships.actorBId, actorId)),
     ),
   );
 }

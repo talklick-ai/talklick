@@ -1,6 +1,6 @@
+import { type Database, schema } from '@talklick/db';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { schema, type Database } from '@talklick/db';
 import type { Env } from '../env';
 
 /**

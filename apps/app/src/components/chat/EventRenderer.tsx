@@ -1,5 +1,5 @@
-import { format } from 'date-fns';
 import type { Event } from '@talklick/shared';
+import { format } from 'date-fns';
 
 export function EventRenderer({ event }: { event: Event }) {
   const content = renderEvent(event);

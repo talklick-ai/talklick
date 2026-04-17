@@ -1,6 +1,6 @@
-import { ApiError, newEventId, isNotifyingEvent, type EventType } from '@talklick/shared';
 import type { Database } from '@talklick/db';
 import { schema } from '@talklick/db';
+import { ApiError, type EventType, isNotifyingEvent, newEventId } from '@talklick/shared';
 import { and, desc, eq, gt, inArray, lt, max, sql } from 'drizzle-orm';
 
 export interface AppendEventArgs {

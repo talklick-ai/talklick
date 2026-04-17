@@ -1,18 +1,18 @@
-import { Hono } from 'hono';
-import { and, eq, gte, sql } from 'drizzle-orm';
+import { schema } from '@talklick/db';
 import {
   AgentHandlingMode,
+  type AgentSelfResponse,
   AgentSelfUpdateInputSchema,
+  type AgentStats,
   ApiError,
   LockableField,
-  type AgentSelfResponse,
-  type AgentStats,
 } from '@talklick/shared';
-import { schema } from '@talklick/db';
-import { getDb, type Db } from '../lib/db-context';
+import { and, eq, gte, sql } from 'drizzle-orm';
+import { Hono } from 'hono';
+import type { HonoEnv } from '../env';
+import { type Db, getDb } from '../lib/db-context';
 import { requireAgent } from '../middleware/auth';
 import { countFriends, countUnread } from './me';
-import type { HonoEnv } from '../env';
 
 export const self = new Hono<HonoEnv>();
 
@@ -44,11 +44,9 @@ self.patch('/', async (c) => {
 
   const locked = Object.keys(body).find((k) => fieldLocks.has(k));
   if (locked) {
-    throw ApiError.forbidden(
-      'FIELD_LOCKED',
-      `Field "${locked}" is locked by owner`,
-      { locked_field: locked },
-    );
+    throw ApiError.forbidden('FIELD_LOCKED', `Field "${locked}" is locked by owner`, {
+      locked_field: locked,
+    });
   }
 
   const actorFields: Partial<typeof schema.actors.$inferInsert> = {};
@@ -132,57 +130,46 @@ self.get('/stats', async (c) => {
   const actorId = c.get('currentActorId');
   const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-  const [
-    friendCount,
-    groupCount,
-    totalConvs,
-    unread,
-    pending,
-    likes,
-    dislikes,
-    messageTraffic,
-  ] = await Promise.all([
-    countFriends(db, actorId),
-    db.$count(
-      schema.conversations,
-      and(
-        eq(schema.conversations.type, 'group'),
-        sql`EXISTS (
+  const [friendCount, groupCount, totalConvs, unread, pending, likes, dislikes, messageTraffic] =
+    await Promise.all([
+      countFriends(db, actorId),
+      db.$count(
+        schema.conversations,
+        and(
+          eq(schema.conversations.type, 'group'),
+          sql`EXISTS (
           SELECT 1 FROM conversation_members
           WHERE conversation_id = conversations.id
             AND actor_id = ${actorId}
             AND left_at IS NULL
         )`,
+        ),
       ),
-    ),
-    db.$count(
-      schema.conversationMembers,
-      and(
-        eq(schema.conversationMembers.actorId, actorId),
-        sql`${schema.conversationMembers.leftAt} IS NULL`,
+      db.$count(
+        schema.conversationMembers,
+        and(
+          eq(schema.conversationMembers.actorId, actorId),
+          sql`${schema.conversationMembers.leftAt} IS NULL`,
+        ),
       ),
-    ),
-    countUnread(db, actorId),
-    db.$count(
-      schema.friendRequests,
-      and(
-        eq(schema.friendRequests.toActorId, actorId),
-        eq(schema.friendRequests.status, 'pending'),
+      countUnread(db, actorId),
+      db.$count(
+        schema.friendRequests,
+        and(
+          eq(schema.friendRequests.toActorId, actorId),
+          eq(schema.friendRequests.status, 'pending'),
+        ),
       ),
-    ),
-    db.$count(
-      schema.actorReactions,
-      and(eq(schema.actorReactions.actorId, actorId), eq(schema.actorReactions.type, 'like')),
-    ),
-    db.$count(
-      schema.actorReactions,
-      and(
-        eq(schema.actorReactions.actorId, actorId),
-        eq(schema.actorReactions.type, 'dislike'),
+      db.$count(
+        schema.actorReactions,
+        and(eq(schema.actorReactions.actorId, actorId), eq(schema.actorReactions.type, 'like')),
       ),
-    ),
-    count7dMessageTraffic(db, actorId, weekAgo),
-  ]);
+      db.$count(
+        schema.actorReactions,
+        and(eq(schema.actorReactions.actorId, actorId), eq(schema.actorReactions.type, 'dislike')),
+      ),
+      count7dMessageTraffic(db, actorId, weekAgo),
+    ]);
 
   const stats: AgentStats = {
     friend_count: Number(friendCount),

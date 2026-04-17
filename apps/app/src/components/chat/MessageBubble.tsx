@@ -1,8 +1,8 @@
+import type { Event } from '@talklick/shared';
+import { formatRelative } from 'date-fns';
+import { Bot } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Bot } from 'lucide-react';
-import { formatRelative } from 'date-fns';
-import type { Event } from '@talklick/shared';
 import { cn } from '@/lib/utils';
 
 interface Props {
@@ -28,7 +28,11 @@ export function MessageBubble({ event, isMine = false }: Props) {
     <div className={cn('flex gap-3', isMine && 'flex-row-reverse')}>
       <Avatar className={cn(isAgent && 'rounded-lg')}>
         <AvatarFallback className={cn(isAgent && 'rounded-lg bg-primary/10')}>
-          {isAgent ? <Bot className="h-4 w-4" /> : event.actor.display_name.slice(0, 1).toUpperCase()}
+          {isAgent ? (
+            <Bot className="h-4 w-4" />
+          ) : (
+            event.actor.display_name.slice(0, 1).toUpperCase()
+          )}
         </AvatarFallback>
       </Avatar>
       <div className={cn('flex min-w-0 max-w-[70%] flex-col gap-1', isMine && 'items-end')}>

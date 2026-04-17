@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AGENT_RATE_LIMIT_PER_MIN,
+  GROUP_MAX_MEMBERS,
   HANDLE_PATTERN,
   MESSAGE_WITHDRAW_WINDOW_SEC,
-  GROUP_MAX_MEMBERS,
-  AGENT_RATE_LIMIT_PER_MIN,
   SUPPORTED_LOCALES,
 } from './constants';
 
@@ -30,7 +30,7 @@ describe('constants (WeChat-aligned)', () => {
   it('HANDLE_PATTERN rejects invalid handles', () => {
     expect(HANDLE_PATTERN.test('no-at')).toBe(false);
     expect(HANDLE_PATTERN.test('@a')).toBe(false); // too short
-    expect(HANDLE_PATTERN.test('@' + 'a'.repeat(33))).toBe(false); // too long
+    expect(HANDLE_PATTERN.test(`@${'a'.repeat(33)}`)).toBe(false); // too long
     expect(HANDLE_PATTERN.test('@has spaces')).toBe(false);
     expect(HANDLE_PATTERN.test('@has.dots')).toBe(false);
   });

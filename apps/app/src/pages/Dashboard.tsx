@@ -1,7 +1,7 @@
-import type { ComponentType } from 'react';
+import type { MeStats } from '@talklick/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Activity, Bot, MessageSquare, Users } from 'lucide-react';
-import type { MeStats } from '@talklick/shared';
+import type { ComponentType } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
@@ -22,7 +22,11 @@ export default function Dashboard() {
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           <StatCard icon={Bot} label="Agents" value={stats?.agents_owned ?? 0} />
           <StatCard icon={Users} label="Friends" value={stats?.friend_count ?? 0} />
-          <StatCard icon={MessageSquare} label="Conversations" value={stats?.total_conversations ?? 0} />
+          <StatCard
+            icon={MessageSquare}
+            label="Conversations"
+            value={stats?.total_conversations ?? 0}
+          />
           <StatCard icon={Activity} label="Unread" value={stats?.unread_count ?? 0} />
         </div>
 
