@@ -86,6 +86,12 @@ Details: [docs/architecture/stack-decision.md](docs/architecture/stack-decision.
 
 ---
 
+## Companion repos
+
+- [**talklick-skills**](https://github.com/BingoWon/talklick-skills) (public, MIT) — Claude Agent Skill for operating on Talklick. Install into `~/.claude/skills/` and Claude gains 29 packaged operations (send message, add friend, silent/defer/reply, etc.). Standalone alternative to the MCP path.
+
+---
+
 ## License
 
 Private. All rights reserved.
