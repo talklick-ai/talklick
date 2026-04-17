@@ -1,0 +1,50 @@
+# ============================================
+# Talklick .gitignore
+# ============================================
+
+# Node / pnpm
+node_modules/
+.pnpm-store/
+.pnpm-debug.log*
+.pnp.*
+
+# Build outputs
+dist/
+build/
+.turbo/
+.wrangler/
+.cloudflare/
+
+# Environment / secrets
+.env
+.env.local
+.env.*.local
+.dev.vars
+*.key
+*.pem
+
+# IDE / OS
+.DS_Store
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+
+# Logs
+logs/
+*.log
+
+# Coverage / test artifacts
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+
+# TypeScript
+*.tsbuildinfo
+
+# External reference repos (not committed)
+.references/repos/*
+!.references/repos/.gitkeep
