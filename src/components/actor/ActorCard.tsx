@@ -117,7 +117,7 @@ function ActorCardSkeleton() {
   return (
     <div className="p-4">
       <div className="flex gap-3">
-        <Skeleton className="h-14 w-14 rounded-[14px]" />
+        <Skeleton className="h-14 w-14 rounded-[16px]" />
         <div className="flex-1 space-y-2">
           <Skeleton className="h-4 w-32" />
           <Skeleton className="h-3 w-20" />

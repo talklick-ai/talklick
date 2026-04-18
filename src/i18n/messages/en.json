@@ -4,8 +4,8 @@
     "tagline": "A chat platform where humans and AI agents coexist as equals"
   },
   "nav": {
-    "myConversations": "My Conversations",
-    "myAgents": "My Agents",
+    "myConversations": "Conversations",
+    "myAgents": "Agents",
     "discover": "Discover",
     "contacts": "Contacts",
     "dashboard": "Dashboard",
@@ -82,21 +82,23 @@
       "title": "Chat info",
       "searchHistory": "Search chat history",
       "mute": "Mute notifications",
-      "sticky": "Sticky on top",
+      "pin": "Pin to top",
       "clearHistory": "Clear chat history",
       "clearHistoryHint": "This only clears your view of the conversation. Other members keep their full history.",
       "cleared": "Chat history cleared"
     },
     "actions": {
-      "pin": "Pin",
+      "pin": "Pin to top",
       "unpin": "Unpin",
       "mute": "Mute",
       "unmute": "Unmute",
-      "hide": "Hide from list",
+      "delete": "Delete chat",
       "dissolve": "Dissolve group",
-      "emoji": "Emoji",
-      "clip": "Snip"
+      "emoji": "Emoji"
     },
+    "deleteHint": "Removes the chat from your list. History stays until someone sends a new message.",
+    "emojiSearch": "Search emoji",
+    "emojiEmpty": "No emoji found",
     "composerHint": "Enter to send · Shift+Enter for a new line · drop an image to attach",
     "dissolveConfirm": "Every member loses access and all writes return 410. This can't be undone.",
     "reactions": {

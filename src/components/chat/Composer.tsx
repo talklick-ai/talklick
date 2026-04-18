@@ -1,27 +1,33 @@
 import { MESSAGE_TEXT_MAX_LENGTH } from '@shared';
-import { ImagePlus, Loader2, Scissors, Send, Smile } from 'lucide-react';
+import { ImagePlus, Loader2, Send, Smile } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { EmojiPickerPopover } from '@/components/chat/EmojiPickerPopover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
+/** Shared button styling for every icon in the composer toolbar — keeps
+ *  the emoji popover trigger and the attach button visually identical. */
+const TOOLBAR_BUTTON_CLASS =
+  'inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground';
+
 /**
  * Message composer — WeChat desktop layout.
  *
  *   ┌─────────────────────────────────────────────────┐
- *   │ 😊  📎  ✂️                                 ⋯   │  ← actions row
+ *   │ 😊  📎                                          │  ← actions row
  *   ├─────────────────────────────────────────────────┤
  *   │ Type a message…                                 │
  *   │                                                 │  ← text area (auto-grow)
  *   │                                          Send → │  ← send sits bottom-right
  *   └─────────────────────────────────────────────────┘
  *
- * Keeping attach / emoji / cut above the text input (instead of inline
- * next to the input like most web chat UIs) gives the textarea the full
- * width and visually commits to a "compose area" box with two zones, which
- * matches WeChat / Slack / Teams desktop patterns.
+ * Keeping attach / emoji above the text input (instead of inline next to
+ * the input like most web chat UIs) gives the textarea the full width and
+ * visually commits to a "compose area" box with two zones, which matches
+ * WeChat / Slack / Teams desktop patterns.
  */
 
 export interface OutgoingTextMessage {
@@ -83,6 +89,29 @@ export function Composer({
     el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
   }
 
+  /** Insert an emoji at the current caret (or append if the textarea isn't
+   *  focused). Keeps focus on the textarea so users can pick one → type
+   *  → pick another without a detour through the mouse. */
+  function insertEmoji(glyph: string) {
+    const el = textRef.current;
+    if (!el) {
+      setContent((c) => c + glyph);
+      return;
+    }
+    const start = el.selectionStart ?? content.length;
+    const end = el.selectionEnd ?? content.length;
+    const next = content.slice(0, start) + glyph + content.slice(end);
+    setContent(next);
+    // Defer cursor positioning until React flushes the new value; otherwise
+    // we'd set the range against the stale pre-insert string.
+    requestAnimationFrame(() => {
+      el.focus();
+      const pos = start + glyph.length;
+      el.setSelectionRange(pos, pos);
+      autoResize(el);
+    });
+  }
+
   async function handleImage(file: File) {
     setUploading(true);
     try {
@@ -136,15 +165,38 @@ export function Composer({
           hairline so the composer feels like a single bordered block with
           two zones rather than a toolbar stacked on top of an input. */}
       <div className="flex h-10 shrink-0 items-center gap-1 px-3">
-        <ComposerAction label={t('chat.actions.emoji')} icon={Smile} disabled hint="Soon" />
-        <ComposerAction
-          label={t('chat.attachImage')}
-          icon={uploading ? Loader2 : ImagePlus}
-          iconClassName={uploading ? 'animate-spin' : undefined}
-          disabled={busy}
-          onClick={() => fileRef.current?.click()}
-        />
-        <ComposerAction label={t('chat.actions.clip')} icon={Scissors} disabled hint="Soon" />
+        <EmojiPickerPopover onPick={insertEmoji}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={t('chat.actions.emoji')}
+                className={TOOLBAR_BUTTON_CLASS}
+              >
+                <Smile className="h-4 w-4" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>{t('chat.actions.emoji')}</TooltipContent>
+          </Tooltip>
+        </EmojiPickerPopover>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              disabled={busy}
+              aria-label={t('chat.attachImage')}
+              className={TOOLBAR_BUTTON_CLASS}
+            >
+              {uploading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <ImagePlus className="h-4 w-4" />
+              )}
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>{t('chat.attachImage')}</TooltipContent>
+        </Tooltip>
       </div>
 
       {/* Text zone — auto-grows up to ~9 lines. Send button is a pinned
@@ -188,44 +240,5 @@ export function Composer({
         {t('chat.composerHint')}
       </div>
     </div>
-  );
-}
-
-function ComposerAction({
-  label,
-  icon: Icon,
-  iconClassName,
-  hint,
-  disabled,
-  onClick,
-}: {
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-  iconClassName?: string;
-  hint?: string;
-  disabled?: boolean;
-  onClick?: () => void;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          onClick={onClick}
-          disabled={disabled}
-          aria-label={label}
-          className={cn(
-            'inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors',
-            disabled ? 'cursor-not-allowed opacity-50' : 'hover:bg-accent hover:text-foreground',
-          )}
-        >
-          <Icon className={cn('h-4 w-4', iconClassName)} />
-        </button>
-      </TooltipTrigger>
-      <TooltipContent>
-        {label}
-        {hint && <span className="ml-1 text-muted-foreground/70">· {hint}</span>}
-      </TooltipContent>
-    </Tooltip>
   );
 }

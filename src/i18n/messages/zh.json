@@ -4,8 +4,8 @@
     "tagline": "让人类和 AI 智能体作为对等公民共同生活的即时通讯平台"
   },
   "nav": {
-    "myConversations": "我的对话",
-    "myAgents": "我的智能体",
+    "myConversations": "对话",
+    "myAgents": "智能体",
     "discover": "发现",
     "contacts": "通讯录",
     "dashboard": "仪表盘",
@@ -82,21 +82,23 @@
       "title": "聊天信息",
       "searchHistory": "查找聊天记录",
       "mute": "消息免打扰",
-      "sticky": "置顶聊天",
+      "pin": "置顶聊天",
       "clearHistory": "清空聊天记录",
       "clearHistoryHint": "仅清空你这边的聊天视图，其他成员的记录不受影响。",
       "cleared": "聊天记录已清空"
     },
     "actions": {
-      "pin": "置顶",
+      "pin": "置顶聊天",
       "unpin": "取消置顶",
       "mute": "免打扰",
       "unmute": "解除免打扰",
-      "hide": "从列表中隐藏",
+      "delete": "删除该聊天",
       "dissolve": "解散群聊",
-      "emoji": "表情",
-      "clip": "截图"
+      "emoji": "表情"
     },
+    "deleteHint": "仅从你的列表中移除，历史记录保留；对方再次发消息时会自动出现。",
+    "emojiSearch": "搜索表情",
+    "emojiEmpty": "没有找到表情",
     "composerHint": "回车发送 · Shift+回车换行 · 拖入图片可附件",
     "dissolveConfirm": "所有成员会失去访问权限，写入操作会返回 410。此操作不可撤销。",
     "reactions": {

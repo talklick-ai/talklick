@@ -1,7 +1,7 @@
 import type { MeResponse } from '@shared';
 import { useQuery } from '@tanstack/react-query';
 import {
-  ChevronDown,
+  ChevronUp,
   Compass,
   LayoutDashboard,
   LogOut,
@@ -154,17 +154,17 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 // ────────────────────────── Rail styling helpers ──────────────────────────
 
-/** Every clickable rail row uses the same layout toggle: centered-square
- *  when narrow, left-aligned-with-gap when wide. Keeping this as one
- *  string means all rows animate in perfect lockstep with the width. */
-const ROW_SHAPE = cn(
-  'justify-center gap-0',
-  'group-hover/rail:justify-start group-hover/rail:gap-3',
-  'group-has-[[data-state=open]]/rail:justify-start group-has-[[data-state=open]]/rail:gap-3',
-);
-
-/** Labels are fully absent when collapsed (not just transparent) so they
- *  don't steal flex space from the centered icon. */
+/**
+ * Layout principle for the rail: icons never move.
+ *
+ * Every row is a plain `flex items-center gap-3 px-2` — same shape whether
+ * the rail is 64px or 240px. The icon sits at the leftmost flex slot and
+ * never shifts horizontally. Only the trailing label toggles between
+ * `hidden` (display:none so it doesn't claim flex space) and `inline`
+ * when the rail expands. That's it — no `justify-*` flip, no padding
+ * animation, no width morph. Exactly what the user asked for: controlling
+ * visibility of existing elements instead of rebuilding the layout.
+ */
 const ROW_LABEL = cn(
   'hidden min-w-0 flex-1 truncate text-sm',
   'group-hover/rail:inline',
@@ -172,11 +172,13 @@ const ROW_LABEL = cn(
 );
 
 /** Top brand block. Same h-14 as every other column header so borders line
- *  up across the three-column layout. Collapsed: logo centered alone.
- *  Expanded: logo + wordmark, left-aligned. */
+ *  up across the three-column layout. The logo occupies the same 32 px
+ *  glyph column as the icon slots below — that's why padding here is
+ *  `px-4` (16 px) and not `px-3`: an 8-wide avatar + 16 px pad puts its
+ *  center at x=32, matching every nav row. */
 function LogoHeader() {
   return (
-    <div className={cn('flex h-14 shrink-0 items-center border-b px-3', ROW_SHAPE)}>
+    <div className="flex h-14 shrink-0 items-center gap-3 border-b px-4">
       <div
         className={cn(
           'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg shadow-sm',
@@ -217,8 +219,7 @@ function RailItem({
       to={to}
       aria-label={label}
       className={cn(
-        'relative flex h-10 items-center rounded-lg px-2 transition-colors duration-[var(--duration-fast)]',
-        ROW_SHAPE,
+        'relative flex h-10 items-center gap-3 rounded-lg px-2 transition-colors duration-[var(--duration-fast)]',
         active
           ? 'bg-primary-soft text-primary'
           : muted
@@ -232,7 +233,11 @@ function RailItem({
           className="absolute inset-y-1.5 -left-2 w-0.5 rounded-r-full bg-primary"
         />
       )}
-      <Icon className={cn('h-5 w-5 shrink-0', active ? 'text-primary' : '')} />
+      {/* 32-px glyph slot: same width as an `sm` avatar, so icon centers
+          sit on exactly the same vertical axis as avatar centers. */}
+      <span className="flex h-5 w-8 shrink-0 items-center justify-center">
+        <Icon className={cn('h-5 w-5', active ? 'text-primary' : '')} />
+      </span>
       <span className={ROW_LABEL}>{label}</span>
     </Link>
   );
@@ -244,8 +249,7 @@ function RailAgentItem({ agent, active }: { agent: SidebarAgent; active: boolean
       to={`/agents/${agent.actor_id}/chat`}
       aria-label={agent.display_name}
       className={cn(
-        'relative flex h-10 items-center rounded-lg px-2 transition-colors duration-[var(--duration-fast)]',
-        ROW_SHAPE,
+        'relative flex h-10 items-center gap-3 rounded-lg px-2 transition-colors duration-[var(--duration-fast)]',
         active
           ? 'bg-primary-soft text-primary'
           : 'text-foreground/85 hover:bg-accent/60 hover:text-foreground',
@@ -267,28 +271,23 @@ function RailAgentItem({ agent, active }: { agent: SidebarAgent; active: boolean
 }
 
 /**
- * Section header ("MY AGENTS"). Collapses to zero height when the rail is
- * narrow so there's no empty gap above the agents list — only when the
- * rail expands does the label appear and push the list down.
+ * Section header — always rendered, same height in both states. The label
+ * uses a short noun ("Agents" / "智能体") so it reads cleanly at 64px as
+ * well as 240px. Keeping the element in flow in both states means the
+ * items below never jump when the rail transitions.
  */
 function RailSectionLabel({ children }: { children: ReactNode }) {
   return (
-    <div
-      className={cn(
-        'hidden px-2 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70',
-        'group-hover/rail:block',
-        'group-has-[[data-state=open]]/rail:block',
-      )}
-    >
+    <div className="whitespace-nowrap px-2 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
       {children}
     </div>
   );
 }
 
 /**
- * Quick search entry. Collapsed = a 36×36 centered square with just the
- * magnifier glyph. Expanded = a pill-shaped placeholder row with the label
- * and shortcut hint, same shape as command pills in Linear / Raycast.
+ * Quick search entry. Same pill shape in both states — no width morph,
+ * no `mx-auto` flip. The search icon is anchored at a fixed X; label and
+ * ⌘K hint simply hide when there's no room for them.
  */
 function CommandPill() {
   const { open } = useCommandPalette();
@@ -299,15 +298,14 @@ function CommandPill() {
       onClick={open}
       aria-label={t('palette.trigger')}
       className={cn(
-        'mx-auto flex h-9 w-9 items-center justify-center rounded-md border bg-background/60 text-xs',
+        'flex h-9 w-full items-center gap-3 rounded-md border bg-background/60 pl-2 pr-2.5 text-xs',
         'text-muted-foreground shadow-xs transition-colors',
         'hover:border-foreground/15 hover:text-foreground',
-        // Expand to full pill with padding + gap whenever the rail is open.
-        'group-hover/rail:mx-0 group-hover/rail:w-full group-hover/rail:justify-start group-hover/rail:gap-2 group-hover/rail:px-2.5',
-        'group-has-[[data-state=open]]/rail:mx-0 group-has-[[data-state=open]]/rail:w-full group-has-[[data-state=open]]/rail:justify-start group-has-[[data-state=open]]/rail:gap-2 group-has-[[data-state=open]]/rail:px-2.5',
       )}
     >
-      <Search className="h-3.5 w-3.5 shrink-0" />
+      <span className="flex h-4 w-8 shrink-0 items-center justify-center">
+        <Search className="h-3.5 w-3.5" />
+      </span>
       <span
         className={cn(
           'hidden flex-1 text-left',
@@ -358,8 +356,7 @@ function ProfileFooter({ me }: { me: MeResponse | undefined }) {
             type="button"
             aria-label={t('auth.accountMenu')}
             className={cn(
-              'flex h-12 w-full items-center rounded-lg px-2 text-left transition-colors',
-              ROW_SHAPE,
+              'flex h-12 w-full items-center gap-3 rounded-lg px-2 text-left transition-colors',
               'hover:bg-accent/60 focus-visible:outline-none',
               'focus-visible:ring-2 focus-visible:ring-ring',
             )}
@@ -382,7 +379,7 @@ function ProfileFooter({ me }: { me: MeResponse | undefined }) {
               </div>
               <div className="truncate text-xs text-muted-foreground">{meHandle}</div>
             </div>
-            <ChevronDown
+            <ChevronUp
               className={cn(
                 'hidden h-3.5 w-3.5 shrink-0 text-muted-foreground',
                 'group-hover/rail:block',

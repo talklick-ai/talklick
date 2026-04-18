@@ -20,11 +20,11 @@ interface MemberAvatar {
 }
 
 const SIZE_CLASS: Record<AvatarSize, string> = {
-  xs: 'h-6 w-6 rounded-md gap-px p-px',
+  xs: 'h-6 w-6 rounded-[7px] gap-px p-px',
   sm: 'h-8 w-8 rounded-[10px] gap-px p-px',
-  md: 'h-10 w-10 rounded-xl gap-[1.5px] p-[1.5px]',
-  lg: 'h-14 w-14 rounded-[14px] gap-[2px] p-[2px]',
-  xl: 'h-20 w-20 rounded-2xl gap-[3px] p-[3px]',
+  md: 'h-10 w-10 rounded-[12px] gap-[1.5px] p-[1.5px]',
+  lg: 'h-14 w-14 rounded-[16px] gap-[2px] p-[2px]',
+  xl: 'h-20 w-20 rounded-[22px] gap-[3px] p-[3px]',
 };
 
 export function GroupMosaicAvatar({

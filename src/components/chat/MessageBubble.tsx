@@ -64,7 +64,7 @@ export function MessageBubble({ event, isMine = false }: Props) {
       <ActorCard actorId={event.actor.actor_id} align={isMine ? 'end' : 'start'}>
         <button
           type="button"
-          className="mt-1 shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="mt-1 shrink-0 rounded-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label={event.actor.display_name}
         >
           <Avatar size="md" className="cursor-pointer">

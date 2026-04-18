@@ -118,28 +118,21 @@ export function ResizableSplit({
             'focus-visible:outline-none',
           )}
         >
-          {/* The always-visible 1px line, goes primary-tinted on hover / drag. */}
+          {/* Always-visible 1px line, tinted primary while hovered / dragging. */}
           <span
             aria-hidden
             className={cn(
-              'absolute left-1 top-0 h-full w-px transition-colors duration-150',
+              'absolute left-1 top-0 h-full w-px',
               dragging ? 'bg-primary' : 'bg-border group-hover:bg-primary/40',
             )}
           />
-          {/* Cursor-tracking pill handle. Only X stays centered on the line;
-              Y chases the mouse — same UX as Notion / Linear's sidebar handle. */}
+          {/* Cursor-tracking pill — no transition on `top`: the pill must
+              snap to the mouse every frame, not ease toward it. */}
           {hoverY !== null && (
             <span
               aria-hidden
-              className={cn(
-                'pointer-events-none absolute h-10 w-1 rounded-full transition-all duration-150',
-                dragging ? 'scale-y-110 bg-primary' : 'bg-primary/65',
-              )}
-              style={{
-                left: '50%',
-                top: `${Math.max(4, hoverY - 20)}px`,
-                transform: 'translateX(-50%)',
-              }}
+              className="pointer-events-none absolute left-1/2 h-10 w-1 -translate-x-1/2 rounded-full bg-primary"
+              style={{ top: `${Math.max(4, hoverY - 20)}px` }}
             />
           )}
         </div>

@@ -8,16 +8,17 @@ import { cn } from '@/lib/utils';
  * on the actor's id so every actor gets a unique look. A single grapheme
  * from the display name (Telegram-style) sits on top.
  *
- * Explicitly NOT using Tailwind's hue tokens — we want the full 360° HSL
- * wheel so adjacent avatars in a list feel visually distinct. The gradient
- * picks two related hues (base + 42° shift) for depth without banding.
+ * Radii are hand-tuned per size as a fixed ~20% of the side length — using
+ * the theme's `rounded-xl` token here would produce 20px on a 40px avatar,
+ * which reads as a perfect circle. Explicit bracketed values guarantee the
+ * squircle shape survives future theme-token edits.
  */
 const SIZE_CLASS = {
-  xs: 'h-6 w-6 rounded-md text-[10px]',
+  xs: 'h-6 w-6 rounded-[7px] text-[10px]',
   sm: 'h-8 w-8 rounded-[10px] text-xs',
-  md: 'h-10 w-10 rounded-xl text-sm',
-  lg: 'h-14 w-14 rounded-[14px] text-lg',
-  xl: 'h-20 w-20 rounded-2xl text-2xl',
+  md: 'h-10 w-10 rounded-[12px] text-sm',
+  lg: 'h-14 w-14 rounded-[16px] text-lg',
+  xl: 'h-20 w-20 rounded-[22px] text-2xl',
 } as const;
 
 export type AvatarSize = keyof typeof SIZE_CLASS;

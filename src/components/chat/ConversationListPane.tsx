@@ -4,12 +4,12 @@ import {
   Ban,
   BellOff,
   BellRing,
-  EyeOff,
   MoreHorizontal,
   Pin,
   PinOff,
   Plus,
   Search,
+  Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -129,7 +129,7 @@ export function ConversationListPane() {
   });
 
   return (
-    <div className="flex h-full w-80 shrink-0 flex-col border-r bg-card/30">
+    <div className="flex h-full w-full flex-col bg-card/30">
       {/* h-14 matches the rail's LogoHeader and the chat's title bar — so the
           three column header dividers sit on one continuous horizontal line. */}
       <div className="flex h-14 shrink-0 items-center gap-1.5 border-b px-3">
@@ -163,7 +163,7 @@ export function ConversationListPane() {
           <div className="space-y-1 p-2">
             {Array.from({ length: 6 }, (_, i) => i).map((i) => (
               <div key={i} className="flex items-center gap-3 p-2">
-                <Skeleton className="h-10 w-10 rounded-xl" />
+                <Skeleton className="h-10 w-10 rounded-[12px]" />
                 <div className="flex-1 space-y-1.5">
                   <Skeleton className="h-3 w-2/3" />
                   <Skeleton className="h-2.5 w-1/3" />
@@ -222,12 +222,11 @@ export function ConversationListPane() {
                     </div>
                   </Link>
 
-                  {!actingAs && (
+                  {!actingAs && !active && (
                     <div
                       className={cn(
                         'absolute right-2 top-1/2 -translate-y-1/2 opacity-0 transition-opacity duration-[var(--duration-fast)]',
                         'group-hover/row:opacity-100 group-focus-within/row:opacity-100',
-                        active && 'opacity-100',
                       )}
                     >
                       <DropdownMenu>
@@ -272,8 +271,8 @@ export function ConversationListPane() {
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem destructive onSelect={() => hide.mutate(conv.id)}>
-                            <EyeOff />
-                            {t('chat.actions.hide')}
+                            <Trash2 />
+                            {t('chat.actions.delete')}
                           </DropdownMenuItem>
                           {canDissolve && (
                             <DropdownMenuItem
@@ -352,7 +351,7 @@ function ConversationAvatar({ conv }: { conv: ConversationListItem }) {
         <button
           type="button"
           onClick={(e) => e.preventDefault()}
-          className="inline-flex rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex rounded-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label={conv.peer.display_name}
         >
           {avatarNode}
