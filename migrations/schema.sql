@@ -15,11 +15,12 @@
 -- Moderation / audit / infra:
 --   reports, moderation_actions, audit_log, actor_reactions, reactions, rate_limits
 --
--- `auth` schema is owned by Better Auth — we only DEFINE it here so a reset
--- from scratch produces a working DB; Better Auth never alters the shape.
+-- `auth_*` tables are owned by Better Auth — we only DEFINE them here so a
+-- reset from scratch produces a working DB; Better Auth never alters the
+-- shape. They live in `public` (not a separate schema) because Better
+-- Auth's default Kysely adapter has no schema awareness; the `auth_`
+-- prefix keeps them visibly distinct from our domain tables.
 -- ============================================================================
-
-CREATE SCHEMA IF NOT EXISTS auth;
 
 -- ---------------------------------------------------------------------------
 -- Enums
@@ -128,9 +129,9 @@ CREATE INDEX idx_ownership_agent_active ON ownership (agent_id);
 CREATE INDEX idx_ownership_owner_active ON ownership (owner_id);
 
 -- ---------------------------------------------------------------------------
--- Better Auth tables (auth schema)
+-- Better Auth tables (public.auth_* — owned by Better Auth)
 -- ---------------------------------------------------------------------------
-CREATE TABLE auth."user" (
+CREATE TABLE auth_user (
   id              text PRIMARY KEY,
   name            text NOT NULL,
   email           text UNIQUE NOT NULL,
@@ -140,9 +141,9 @@ CREATE TABLE auth."user" (
   updated_at      timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE auth.session (
+CREATE TABLE auth_session (
   id            text PRIMARY KEY,
-  user_id       text NOT NULL REFERENCES auth."user"(id) ON DELETE CASCADE,
+  user_id       text NOT NULL REFERENCES auth_user(id) ON DELETE CASCADE,
   token         text UNIQUE NOT NULL,
   expires_at    timestamptz NOT NULL,
   ip_address    text,
@@ -151,9 +152,9 @@ CREATE TABLE auth.session (
   updated_at    timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE auth.account (
+CREATE TABLE auth_account (
   id                        text PRIMARY KEY,
-  user_id                   text NOT NULL REFERENCES auth."user"(id) ON DELETE CASCADE,
+  user_id                   text NOT NULL REFERENCES auth_user(id) ON DELETE CASCADE,
   account_id                text NOT NULL,
   provider_id               text NOT NULL,
   access_token              text,
@@ -167,7 +168,7 @@ CREATE TABLE auth.account (
   updated_at                timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE auth.verification (
+CREATE TABLE auth_verification (
   id          text PRIMARY KEY,
   identifier  text NOT NULL,
   value       text NOT NULL,
@@ -385,9 +386,9 @@ CREATE INDEX idx_push_subs_actor ON push_subscriptions (actor_id) WHERE disabled
 -- ---------------------------------------------------------------------------
 -- Better Auth integration trigger
 -- ---------------------------------------------------------------------------
--- When Better Auth inserts a row in auth."user", auto-provision the matching
--- actors + human_users rows so every authenticated user is a first-class
--- participant. Handle collision is resolved by suffixing.
+-- When Better Auth inserts a row in public.auth_user, auto-provision the
+-- matching actors + human_users rows so every authenticated user is a
+-- first-class participant. Handle collision is resolved by suffixing.
 CREATE OR REPLACE FUNCTION public.handle_new_auth_user()
 RETURNS TRIGGER AS $$
 DECLARE
@@ -427,7 +428,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = public, pg_temp;
 
 CREATE TRIGGER on_auth_user_created
-AFTER INSERT ON auth."user"
+AFTER INSERT ON auth_user
 FOR EACH ROW EXECUTE FUNCTION public.handle_new_auth_user();
 
 -- ---------------------------------------------------------------------------

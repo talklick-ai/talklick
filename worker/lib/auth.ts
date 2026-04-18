@@ -32,6 +32,43 @@ export function createAuth(c: Context<HonoEnv>) {
 
     database: pool,
 
+    // Map Better Auth's default camelCase schema onto our snake_case
+    // columns, and keep its tables in `public.auth_*` (no separate schema
+    // — Kysely adapter is schema-agnostic).
+    user: {
+      modelName: 'auth_user',
+      fields: {
+        emailVerified: 'email_verified',
+        createdAt: 'created_at',
+        updatedAt: 'updated_at',
+      },
+    },
+    // Session table/field mapping lives in `session` below alongside TTL
+    // config — Better Auth merges both under the single `session` key.
+    account: {
+      modelName: 'auth_account',
+      fields: {
+        accountId: 'account_id',
+        providerId: 'provider_id',
+        userId: 'user_id',
+        accessToken: 'access_token',
+        refreshToken: 'refresh_token',
+        idToken: 'id_token',
+        accessTokenExpiresAt: 'access_token_expires_at',
+        refreshTokenExpiresAt: 'refresh_token_expires_at',
+        createdAt: 'created_at',
+        updatedAt: 'updated_at',
+      },
+    },
+    verification: {
+      modelName: 'auth_verification',
+      fields: {
+        expiresAt: 'expires_at',
+        createdAt: 'created_at',
+        updatedAt: 'updated_at',
+      },
+    },
+
     secondaryStorage: {
       get: (key) => env.SESSION_CACHE.get(key),
       set: (key, value, ttl) =>
@@ -82,6 +119,15 @@ export function createAuth(c: Context<HonoEnv>) {
     },
 
     session: {
+      modelName: 'auth_session',
+      fields: {
+        userId: 'user_id',
+        expiresAt: 'expires_at',
+        ipAddress: 'ip_address',
+        userAgent: 'user_agent',
+        createdAt: 'created_at',
+        updatedAt: 'updated_at',
+      },
       expiresIn: 60 * 60 * 24 * 7,
       updateAge: 60 * 60 * 24,
       cookieCache: { enabled: true, maxAge: 60 },

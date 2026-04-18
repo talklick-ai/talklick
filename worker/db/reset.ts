@@ -3,7 +3,8 @@
  *
  *   pnpm db:reset
  *
- * Drops both `public` and `auth` schemas, re-applies `migrations/schema.sql`,
+ * Drops the `public` schema (and the legacy `auth` schema if it still
+ * exists), re-applies `migrations/schema.sql`,
  * and seeds platform data. Appropriate ONLY for early-stage development.
  * Refuses to run if DATABASE_URL matches PROD_DATABASE_URL to avoid
  * nuking real data.
