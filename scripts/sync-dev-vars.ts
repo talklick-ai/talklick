@@ -12,15 +12,19 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT_ENV = resolve(HERE, '../.env.local');
 const DEV_VARS = resolve(HERE, '../.dev.vars');
 
+// Boot-critical secrets — absent = refuse to start.
 const REQUIRED = [
   'DATABASE_URL',
   'DATABASE_URL_UNPOOLED',
   'BETTER_AUTH_SECRET',
   'BETTER_AUTH_URL',
-  'ELECTRIC_SOURCE_ID',
-  'ELECTRIC_SOURCE_SECRET',
 ] as const;
 
+// Per-feature secrets. Each feature either degrades gracefully (push,
+// uploads refuse with a clean 500) or is entirely off (OAuth button
+// hidden) when its variables are empty. ELECTRIC_* are forwarded when
+// present so the .dev.vars stays in sync with .env.local, but no code
+// currently reads them.
 const OPTIONAL = [
   'GOOGLE_CLIENT_ID',
   'GOOGLE_CLIENT_SECRET',
@@ -30,6 +34,9 @@ const OPTIONAL = [
   'VAPID_PUBLIC_KEY',
   'VAPID_PRIVATE_KEY',
   'VAPID_SUBJECT',
+  'ELECTRIC_SOURCE_ID',
+  'ELECTRIC_SOURCE_SECRET',
+  'ELECTRIC_BASE_URL',
 ] as const;
 
 const env = Object.fromEntries(
