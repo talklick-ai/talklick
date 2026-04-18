@@ -1,5 +1,5 @@
 import { Pool } from '@neondatabase/serverless';
-import { log } from '@shared';
+import { type LogLevel, log } from '@shared';
 import { betterAuth } from 'better-auth';
 import type { Context } from 'hono';
 import type { HonoEnv } from '../env';
@@ -29,6 +29,21 @@ export function createAuth(c: Context<HonoEnv>) {
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: [env.BETTER_AUTH_URL],
+
+    // Route BA's internal logs through our structured logger so the
+    // `request_id` correlation works and nothing silently swallows the
+    // real error behind a generic 500 response.
+    logger: {
+      level: env.ENVIRONMENT === 'production' ? 'warn' : 'info',
+      // biome-ignore lint/suspicious/noExplicitAny: BA's log signature is level + message + unknown[]
+      log: (level, message, ...args: any[]) => {
+        const normalized: LogLevel =
+          level === 'debug' || level === 'info' || level === 'warn' || level === 'error'
+            ? level
+            : 'info';
+        log[normalized]('better_auth', { msg: message, args });
+      },
+    },
 
     database: pool,
 
