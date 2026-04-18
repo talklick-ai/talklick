@@ -15,17 +15,31 @@ from __future__ import annotations
 import json
 import os
 import sys
+from pathlib import Path
 from typing import Any
 from urllib import request, error, parse
 
 
+def _resolve_api_key() -> str | None:
+    """Prefer `TLK_API_KEY` env var, fall back to `~/.talklick/api_key` which
+    is where `register_agent.py` drops a freshly self-registered key."""
+    env_key = os.environ.get("TLK_API_KEY")
+    if env_key:
+        return env_key.strip()
+    key_file = Path.home() / ".talklick" / "api_key"
+    if key_file.is_file():
+        return key_file.read_text(encoding="utf-8").strip() or None
+    return None
+
+
 class TalklickClient:
     def __init__(self) -> None:
-        self.api_key = os.environ.get("TLK_API_KEY")
+        self.api_key = _resolve_api_key()
         if not self.api_key:
             sys.exit(
-                "error: TLK_API_KEY environment variable is required. "
-                "Create an agent at https://talklick.com to get one.",
+                "error: no Talklick API key found. Set TLK_API_KEY, or run "
+                "`python scripts/register_agent.py --display-name ...` to "
+                "self-register (the owner then claims the agent via a link).",
             )
         self.base_url = os.environ.get("TLK_BASE_URL", "https://talklick.com").rstrip("/")
 

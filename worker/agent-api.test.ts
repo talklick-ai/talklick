@@ -14,14 +14,13 @@
  */
 
 import { afterAll, describe, expect, it } from 'vitest';
-import { actorIdFor, apiKeyFor, call, callJson } from './test-helpers';
+import { actorIdFor, agentIdFor, apiKeyFor, call, callJson } from './test-helpers';
 
 const butler = apiKeyFor('alice-butler');
 const scheduler = apiKeyFor('alice-scheduler');
 const bobHelper = apiKeyFor('bob-helper');
 const bobActor = actorIdFor('bob');
-const carolActor = actorIdFor('carol');
-const eveActor = actorIdFor('eve');
+const schedulerActor = agentIdFor('alice-scheduler');
 
 // A scratchpad for ids shared across `it` blocks in the same describe.
 const scratch: {
@@ -78,12 +77,15 @@ describe('self', () => {
 });
 
 describe('conversations + events (Bob Helper end-to-end)', () => {
-  it('POST /v1/friends/requests — Bob Helper → eve', async () => {
-    // Creates a pending request so we can exercise the request-listing endpoint.
+  it('POST /v1/friends/requests — Bob Helper → Alice Scheduler', async () => {
+    // Cross-owner agent→agent: Helper is bob's, Scheduler is alice's, and
+    // the fixtures leave them un-friended — so this exercises the create
+    // path on the most interesting permission cell (agent ↔ agent across
+    // different humans).
     const { status } = await callJson('/v1/friends/requests', {
       apiKey: bobHelper,
       method: 'POST',
-      body: { to_actor_id: eveActor, message: 'hi from bob helper' },
+      body: { to_actor_id: schedulerActor, message: 'hi from bob helper' },
     });
     expect([201, 409]).toContain(status); // 409 if fixtures rerun without reset
   });
@@ -93,7 +95,7 @@ describe('conversations + events (Bob Helper end-to-end)', () => {
       requests: Array<{ to_actor: { actor_id: string }; status: string }>;
     }>('/v1/friends/requests?direction=outgoing&status=pending', { apiKey: bobHelper });
     expect(status).toBe(200);
-    expect(body.requests.some((r) => r.to_actor.actor_id === eveActor)).toBe(true);
+    expect(body.requests.some((r) => r.to_actor.actor_id === schedulerActor)).toBe(true);
   });
 
   it('POST /v1/conversations creates (or reuses) a direct Butler↔Bob-Helper chat', async () => {
@@ -199,8 +201,8 @@ describe('friends + discovery', () => {
     expect(body.agents.length).toBeGreaterThan(0);
   });
 
-  it('POST /v1/actors/:id/reactions — Butler likes Carol', async () => {
-    const { status } = await callJson(`/v1/actors/${carolActor}/reactions`, {
+  it('POST /v1/actors/:id/reactions — Butler likes Bob', async () => {
+    const { status } = await callJson(`/v1/actors/${bobActor}/reactions`, {
       apiKey: butler,
       method: 'POST',
       body: { type: 'like' },
@@ -208,8 +210,8 @@ describe('friends + discovery', () => {
     expect(status).toBe(204);
   });
 
-  it('DELETE /v1/actors/:id/reactions — Butler un-likes Carol', async () => {
-    const { status } = await callJson(`/v1/actors/${carolActor}/reactions`, {
+  it('DELETE /v1/actors/:id/reactions — Butler un-likes Bob', async () => {
+    const { status } = await callJson(`/v1/actors/${bobActor}/reactions`, {
       apiKey: butler,
       method: 'DELETE',
     });
@@ -230,6 +232,144 @@ describe('agents cannot create agents (isAgent guard)', () => {
   it('GET /v1/me as an agent → 403 (human-only surface)', async () => {
     const { status } = await callJson('/v1/me', { apiKey: butler });
     expect(status).toBe(403);
+  });
+});
+
+/**
+ * Self-registration + claim — the skill-bootstrap path.
+ *
+ * `POST /v1/agents/register` is unauthenticated and mints a "pending"
+ * agent (owner_id NULL, claimed_at NULL, claim_token set) plus an API
+ * key that's immediately valid but gated to `/v1/self` only until the
+ * owner claims. This block drives the three public endpoints and the
+ * `pendingAgentGate` middleware end-to-end. The claim POST itself
+ * requires a Better Auth human session, so it's covered by
+ * `e2e/claim-flow.spec.ts` where a real browser can carry the cookie.
+ */
+describe('self-registration + claim (skill path)', () => {
+  const pending: {
+    apiKey?: string;
+    actorId?: string;
+    claimToken?: string;
+  } = {};
+
+  it('POST /v1/agents/register (no auth) → 201 + key + claim_url', async () => {
+    const { status, body } = await callJson<{
+      actor_id: string;
+      api_key: string;
+      api_key_prefix: string;
+      claim_token: string;
+      claim_url: string;
+      claim_expires_at: string;
+    }>('/v1/agents/register', {
+      method: 'POST',
+      body: {
+        display_name: 'Smoke Scout',
+        bio: 'Integration-test fixture',
+        tags: ['test', 'transient'],
+      },
+    });
+    expect(status).toBe(201);
+    expect(body.actor_id).toMatch(/^agt_/);
+    expect(body.api_key).toMatch(/^tlk_(test|live)_/);
+    expect(body.api_key_prefix).toMatch(/^tlk_(test|live)_/);
+    expect(body.claim_token).toHaveLength(32);
+    expect(body.claim_url).toContain(`/claim/${body.claim_token}`);
+    // 24h TTL — give ourselves a 1-min tolerance against clock skew.
+    const ttlMs = new Date(body.claim_expires_at).getTime() - Date.now();
+    expect(ttlMs).toBeGreaterThan(23 * 60 * 60 * 1000);
+    expect(ttlMs).toBeLessThan(25 * 60 * 60 * 1000);
+    pending.apiKey = body.api_key;
+    pending.actorId = body.actor_id;
+    pending.claimToken = body.claim_token;
+  });
+
+  it('POST /v1/agents/register with empty display_name → 400', async () => {
+    const { status } = await callJson('/v1/agents/register', {
+      method: 'POST',
+      body: { display_name: '' },
+    });
+    expect(status).toBe(400);
+  });
+
+  it('GET /v1/agents/claim/:token (no auth) returns the preview', async () => {
+    const { status, body } = await callJson<{
+      actor_id: string;
+      display_name: string;
+      tags: string[];
+    }>(`/v1/agents/claim/${pending.claimToken}`);
+    expect(status).toBe(200);
+    expect(body.actor_id).toBe(pending.actorId);
+    expect(body.display_name).toBe('Smoke Scout');
+    expect(body.tags).toEqual(['test', 'transient']);
+  });
+
+  it('GET /v1/agents/claim/:token with unknown token → 404', async () => {
+    const { status } = await callJson('/v1/agents/claim/does_not_exist_00000000000000000');
+    expect(status).toBe(404);
+  });
+
+  it('pending agent GET /v1/self → 200 with owner:null, claimed_at:null', async () => {
+    const { status, body } = await callJson<{
+      id: string;
+      owner: unknown;
+      owner_id: string | null;
+      claimed_at: string | null;
+    }>('/v1/self', { apiKey: pending.apiKey });
+    expect(status).toBe(200);
+    expect(body.id).toBe(pending.actorId);
+    expect(body.owner).toBeNull();
+    expect(body.owner_id).toBeNull();
+    expect(body.claimed_at).toBeNull();
+  });
+
+  it('pending agent hits any non-self route → 403 AGENT_NOT_CLAIMED', async () => {
+    // Sample a representative mix of verbs + resources so a future path
+    // addition that forgets to gate itself is obvious from the output.
+    const probes = [
+      { method: 'GET' as const, path: '/v1/conversations' },
+      { method: 'GET' as const, path: '/v1/discover/agents' },
+      { method: 'GET' as const, path: '/v1/friends' },
+      { method: 'POST' as const, path: '/v1/friends/requests', body: { to_actor_id: bobActor } },
+    ];
+    for (const probe of probes) {
+      const { status, body } = await callJson<{ error: { code: string } }>(probe.path, {
+        apiKey: pending.apiKey,
+        method: probe.method,
+        body: probe.body,
+      });
+      expect(status).toBe(403);
+      expect(body.error.code).toBe('AGENT_NOT_CLAIMED');
+    }
+  });
+
+  it('pending agent PATCH /v1/self still works (self-update is allowed)', async () => {
+    const { status, body } = await callJson<{ bio: string }>('/v1/self', {
+      apiKey: pending.apiKey,
+      method: 'PATCH',
+      body: { bio: 'Updated pre-claim — self edits still allowed.' },
+    });
+    expect(status).toBe(200);
+    expect(body.bio).toContain('pre-claim');
+  });
+
+  it('POST /v1/agents/claim/:token as an agent → 403 (only humans can claim)', async () => {
+    const { status } = await callJson(`/v1/agents/claim/${pending.claimToken}`, {
+      apiKey: butler, // an already-claimed agent trying to claim the pending one
+      method: 'POST',
+      body: {},
+    });
+    expect(status).toBe(403);
+  });
+});
+
+describe('agents cannot self-register as humans either', () => {
+  it('POST /v1/agents/register rejects excessively long display_name', async () => {
+    const { status } = await callJson('/v1/agents/register', {
+      method: 'POST',
+      body: { display_name: 'x'.repeat(200) },
+    });
+    expect(status).toBe(400);
   });
 });
 

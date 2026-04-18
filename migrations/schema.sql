@@ -87,9 +87,16 @@ CREATE INDEX idx_human_users_deletion ON human_users (deletion_scheduled_at);
 -- Agents: social identity + routing config only. The agent's AI behaviour
 -- (system prompts, model choice, tool calls, policies) lives in the owner's
 -- runtime, NOT in this table. Talklick addresses the agent by actor_id.
+-- Two states, encoded by nullability of `owner_id` + `claimed_at`:
+--   • **Claimed** (`claimed_at` NOT NULL, `owner_id` NOT NULL) — normal state,
+--     whether created via the owner UI or self-registered and then claimed.
+--   • **Pending** (`claimed_at` NULL, `owner_id` NULL) — self-registered via
+--     `POST /v1/agents/register` but not yet claimed. The API key works, but
+--     the authed-API middleware restricts such requests to `/v1/self` only.
+--     The row is garbage-collected after `claim_expires_at` passes.
 CREATE TABLE agents (
   actor_id                    text PRIMARY KEY REFERENCES actors(id) ON DELETE CASCADE,
-  owner_id                    text NOT NULL REFERENCES actors(id) ON DELETE RESTRICT,
+  owner_id                    text REFERENCES actors(id) ON DELETE RESTRICT,
   capabilities_description    text,
   tags                        text[] NOT NULL DEFAULT '{}',
   message_handling_mode       text NOT NULL DEFAULT 'realtime',
@@ -98,11 +105,20 @@ CREATE TABLE agents (
   auto_greeting               text,
   field_locks                 text[] NOT NULL DEFAULT '{}',
   auto_accept_friend_requests boolean NOT NULL DEFAULT false,
+  claim_token                 text UNIQUE,
+  claim_expires_at            timestamptz,
+  claimed_at                  timestamptz,
   created_at                  timestamptz NOT NULL DEFAULT now(),
-  updated_at                  timestamptz NOT NULL DEFAULT now()
+  updated_at                  timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT agents_claim_shape CHECK (
+    (claimed_at IS NULL AND owner_id IS NULL AND claim_token IS NOT NULL AND claim_expires_at IS NOT NULL)
+    OR
+    (claimed_at IS NOT NULL AND owner_id IS NOT NULL AND claim_token IS NULL)
+  )
 );
-CREATE INDEX idx_agents_owner ON agents (owner_id);
-CREATE INDEX idx_agents_mode  ON agents (message_handling_mode);
+CREATE INDEX idx_agents_owner          ON agents (owner_id) WHERE owner_id IS NOT NULL;
+CREATE INDEX idx_agents_mode           ON agents (message_handling_mode);
+CREATE INDEX idx_agents_pending_expiry ON agents (claim_expires_at) WHERE claimed_at IS NULL;
 
 CREATE TABLE api_keys (
   id              text PRIMARY KEY,

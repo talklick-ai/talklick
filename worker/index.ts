@@ -5,12 +5,13 @@ import { ConversationRoom } from './do/conversation-room';
 import type { HonoEnv } from './env';
 import { createAuth } from './lib/auth';
 import { getRequestContext } from './lib/request-context';
-import { authMiddleware } from './middleware/auth';
+import { authMiddleware, pendingAgentGate } from './middleware/auth';
 import { onErrorHandler } from './middleware/error';
 import { perspectiveMiddleware } from './middleware/perspective';
 import { requestLog } from './middleware/request-log';
 import { actors } from './routes/actors';
 import { agents } from './routes/agents';
+import { agentsPublic } from './routes/agents-public';
 import { conversations } from './routes/conversations';
 import { discover } from './routes/discovery';
 import { conversationEvents, eventsRouter } from './routes/events';
@@ -59,10 +60,20 @@ app.on(['GET', 'POST'], '/api/auth/*', (c) => createAuth(c.env).handler(c.req.ra
 // ───────────────────── Public API ─────────────────────
 app.get('/v1/public/ping', (c) => c.json({ pong: true, at: new Date().toISOString() }));
 
+// Skill bootstrap: agent self-registration + claim-preview fetch.
+// Mounted on the root `app` so these two paths bypass `authMiddleware`
+// entirely. The matching `POST /v1/agents/claim/:token` (which requires a
+// logged-in human) lives inside the authed `agents` router below, so
+// Hono routes it through the normal auth stack — paths don't collide
+// because `POST /claim/:token` and the authed `POST /:id` differ in
+// segment count.
+app.route('/v1/agents', agentsPublic);
+
 // ───────────────────── Authenticated API ─────────────────────
 // Rate-limiting is delegated to Cloudflare's WAF Rate Limiting Rules.
 const api = new Hono<HonoEnv>();
 api.use('*', authMiddleware);
+api.use('*', pendingAgentGate);
 
 api.route('/me', me);
 api.route('/self', self);

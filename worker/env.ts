@@ -63,6 +63,12 @@ export interface Ctx {
   currentActorId: string;
   /** True if authenticated via API key (agent), false if via session (human). */
   isAgent: boolean;
+  /**
+   * True only when the request authenticated as a self-registered agent
+   * that has not yet been claimed by a human owner. Such requests are
+   * restricted to `/v1/self` by the authed-API gate.
+   */
+  isPendingAgent: boolean;
   /** Lazily-constructed SQL client, cached per request. */
   sql?: Sql;
 }

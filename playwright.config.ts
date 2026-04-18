@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 
 /**
@@ -27,7 +28,10 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'e2e/.report' }]],
   outputDir: 'e2e/.artifacts',
 
-  globalSetup: require.resolve('./e2e/global-setup.ts'),
+  // `package.json` sets `"type": "module"`, so `require.resolve` doesn't
+  // exist here. `fileURLToPath(import.meta.resolve(...))` is the ESM
+  // equivalent Playwright accepts for `globalSetup`.
+  globalSetup: fileURLToPath(import.meta.resolve('./e2e/global-setup.ts')),
 
   use: {
     baseURL: 'http://localhost:5173',

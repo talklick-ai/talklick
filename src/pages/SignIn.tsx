@@ -26,10 +26,18 @@ export default function SignIn() {
   const [skipAutoRedirect] = useState(() => searchParams.get('expired') === '1');
   const expiredHandled = useRef(false);
 
+  // `returnTo` lets deep-linked pages (e.g. /claim/:token) bounce through
+  // sign-in and land back where they came from once authenticated. We only
+  // honour **relative** targets to avoid open-redirect abuse — attackers
+  // can't smuggle `returnTo=https://evil.example` through the URL bar.
+  const rawReturnTo = searchParams.get('returnTo');
+  const returnTo = rawReturnTo?.startsWith('/') ? rawReturnTo : null;
+  const landingPath = returnTo ?? '/chat';
+
   useEffect(() => {
     if (skipAutoRedirect) return;
-    if (session?.session) navigate('/chat', { replace: true });
-  }, [skipAutoRedirect, session, navigate]);
+    if (session?.session) navigate(landingPath, { replace: true });
+  }, [skipAutoRedirect, session, navigate, landingPath]);
 
   // On arrival with ?expired=1: surface the toast + proactively clear the
   // client session state (nanostore + trigger Better Auth's cookie-expiring
@@ -53,12 +61,12 @@ export default function SignIn() {
         toast.error(error.message ?? t('errors.generic'));
         return;
       }
-      navigate('/chat');
+      navigate(landingPath);
     });
   }
 
   async function socialSignIn(provider: 'google' | 'github') {
-    const { error } = await authClient.signIn.social({ provider, callbackURL: '/chat' });
+    const { error } = await authClient.signIn.social({ provider, callbackURL: landingPath });
     if (error) toast.error(error.message ?? t('errors.generic'));
   }
 

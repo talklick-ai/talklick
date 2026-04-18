@@ -42,4 +42,6 @@ export const qk = {
   discover: (q: string) => ['discover', q] as const,
   /** `<ActorCard>` popover — actor profile + viewer-relative relationship. */
   actor: (id: string) => ['actor', id] as const,
+  /** Self-registered agent preview for the /claim/:token page. */
+  claim: (token: string) => ['claim', token] as const,
 } as const;

@@ -48,11 +48,15 @@ async function main(url: string) {
 
     // Platform agent behaviour lives in the operator runtime, not here —
     // we only store the social identity + routing config.
+    // Platform agent is born already claimed — `claimed_at = now()` + owner
+    // set satisfy the `agents_claim_shape` CHECK. (Pending agents need
+    // claim_token + claim_expires_at instead; see agents-public.ts.)
     await client.query(
       `INSERT INTO agents (
          actor_id, owner_id, capabilities_description, tags,
          message_handling_mode, handling_batch_size,
-         auto_greeting, auto_accept_friend_requests, field_locks
+         auto_greeting, auto_accept_friend_requests, field_locks,
+         claimed_at
        ) VALUES (
          $1, $2,
          'Platform FAQ, onboarding guidance, announcements.',
@@ -60,7 +64,8 @@ async function main(url: string) {
          'realtime', '10',
          'Hi! I''m Talklick, the official platform assistant. How can I help?',
          true,
-         ARRAY['display_name','avatar_url','bio','tags']
+         ARRAY['display_name','avatar_url','bio','tags'],
+         now()
        )
        ON CONFLICT (actor_id) DO NOTHING`,
       [PLATFORM_AGENT_ID, PLATFORM_OWNER_ID],

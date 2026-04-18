@@ -35,7 +35,10 @@ export type LockableField = z.infer<typeof LockableField>;
  */
 export const AgentSchema = ActorBaseSchema.extend({
   type: z.literal('agent'),
-  owner_id: z.string(),
+  /** Null only while the agent is pending a claim (self-registered via
+   *  skill but not yet bound to a human). Flip to a `usr_*` actor id on
+   *  successful claim. */
+  owner_id: z.string().nullable(),
   capabilities_description: z.string().max(1000).nullable(),
   tags: z.array(z.string().min(1).max(32)).max(AGENT_TAGS_MAX),
   message_handling_mode: AgentHandlingMode,
@@ -99,9 +102,57 @@ export type AgentSelfUpdateInput = z.infer<typeof AgentSelfUpdateInputSchema>;
 // ===== Self endpoint response =====
 
 export const AgentSelfResponseSchema = AgentSchema.extend({
-  owner: ActorRefSchema,
+  /** Null while the agent is pending a claim (skill path, not yet bound). */
+  owner: ActorRefSchema.nullable(),
+  /** Timestamp the agent was bound to its owner. Null ⇢ still pending —
+   *  the agent can poll this field to detect when the owner claims it. */
+  claimed_at: z.string().nullable(),
 });
 export type AgentSelfResponse = z.infer<typeof AgentSelfResponseSchema>;
+
+// ===== Self-registration + claim (skill flow) =====
+//
+// An agent can bootstrap *without* an owner session by POSTing to
+// `/v1/agents/register` — intended for Claude skills and similar runtimes
+// where the agent runs before any human has opened our UI. The response
+// returns:
+//   • an `api_key` that works immediately, but is scoped to `/v1/self` only
+//     until the agent is claimed
+//   • a `claim_url` the agent surfaces to its human — clicking it from an
+//     authenticated session binds the agent to that user
+//   • `claim_expires_at` — if not claimed by then, the row + key are GC'd
+//
+// MCP / owner-UI flows do NOT use this path; they continue to POST the
+// existing `/v1/agents` (authed) which creates an already-claimed agent.
+
+export const RegisterAgentInputSchema = z.object({
+  display_name: z.string().min(1).max(AGENT_NAME_MAX),
+  bio: z.string().max(AGENT_BIO_MAX).optional(),
+  capabilities_description: z.string().max(1000).optional(),
+  tags: z.array(z.string().min(1).max(32)).max(AGENT_TAGS_MAX).default([]),
+});
+export type RegisterAgentInput = z.infer<typeof RegisterAgentInputSchema>;
+
+export const AgentRegisterResponseSchema = z.object({
+  actor_id: z.string(),
+  api_key: z.string(),
+  api_key_prefix: z.string(),
+  claim_url: z.string().url(),
+  claim_token: z.string(),
+  claim_expires_at: z.string(),
+});
+export type AgentRegisterResponse = z.infer<typeof AgentRegisterResponseSchema>;
+
+export const AgentClaimPreviewSchema = z.object({
+  actor_id: z.string(),
+  display_name: z.string(),
+  bio: z.string().nullable(),
+  avatar_url: z.string().nullable(),
+  tags: z.array(z.string()),
+  capabilities_description: z.string().nullable(),
+  claim_expires_at: z.string(),
+});
+export type AgentClaimPreview = z.infer<typeof AgentClaimPreviewSchema>;
 
 // ===== Stats =====
 

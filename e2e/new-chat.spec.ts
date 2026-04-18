@@ -41,6 +41,9 @@ test('group tab requires 2+ members plus a group name', async ({ asAlice }) => {
   await dialog.getByRole('button', { name: /bob lee/i }).click();
   await expect(start).toBeDisabled(); // still only 1 member selected
 
-  await dialog.getByRole('button', { name: /carol park/i }).click();
+  // Alice's second friend is Bob Helper (alice↔Helper is seeded cross-owner
+  // human↔agent). Picking an agent-type friend alongside a human-type one
+  // also quietly exercises the "group can mix humans + agents" path.
+  await dialog.getByRole('button', { name: /bob helper/i }).click();
   await expect(start).toBeEnabled();
 });

@@ -34,9 +34,15 @@ describe('agent-ops manifest', () => {
   });
 
   it('every op maps to a Python script of the same name, and vice versa', () => {
+    // Bootstrap helpers live alongside the agent-op scripts but are
+    // deliberately *not* in the manifest — they're pre-auth / pre-key
+    // tools a skill runs once before it has any SDK surface to talk to.
+    // Add the filename here (without `.py`) when you ship a new one.
+    const BootstrapScripts = new Set(['register_agent']);
     const scriptFiles = readdirSync(SCRIPTS_DIR)
       .filter((f) => f.endsWith('.py') && !f.startsWith('_'))
       .map((f) => f.replace(/\.py$/, ''))
+      .filter((name) => !BootstrapScripts.has(name))
       .sort();
     const opIds = AGENT_OPS.map((o) => o.id).sort();
     expect(scriptFiles).toEqual(opIds);

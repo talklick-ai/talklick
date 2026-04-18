@@ -8,9 +8,6 @@ export const TEST_PASSWORD = 'password123';
 export const USERS = {
   alice: { email: 'alice@test.local', name: 'Alice Chen' },
   bob: { email: 'bob@test.local', name: 'Bob Lee' },
-  carol: { email: 'carol@test.local', name: 'Carol Park' },
-  dave: { email: 'dave@test.local', name: 'Dave Kim' },
-  eve: { email: 'eve@test.local', name: 'Eve Tanaka' },
 } as const;
 
 export type UserSlug = keyof typeof USERS;

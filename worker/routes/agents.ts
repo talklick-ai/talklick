@@ -10,6 +10,7 @@ import { Hono } from 'hono';
 import type { DbActor, DbApiKey, Sql } from '../db';
 import type { HonoEnv } from '../env';
 import { getSql } from '../lib/db-context';
+import { loadPendingByToken } from './agents-public';
 
 export const agents = new Hono<HonoEnv>();
 
@@ -35,6 +36,9 @@ agents.get('/', async (c) => {
   const sql = getSql(c);
   const ownerId = c.get('currentActorId');
 
+  // Pending (unclaimed) agents have `owner_id IS NULL` and are invisible to
+  // every owner by design — they only become visible after a successful
+  // claim flips `claimed_at` and backfills `owner_id`.
   const rows = await sql<AgentRow[]>`
     SELECT a.*, ag.owner_id AS agent_owner_id,
            ag.capabilities_description, ag.tags,
@@ -67,14 +71,17 @@ agents.post('/', async (c) => {
     VALUES (${agentId}, 'agent', NULL, ${input.display_name}, ${input.bio ?? null},
             ${input.avatar_url ?? null}, ${input.discoverability})`;
 
+  // Owner-UI path → the agent is born already claimed: `owner_id` set,
+  // `claimed_at = now()`, `claim_token` null. The CHECK constraint
+  // `agents_claim_shape` enforces this symmetry with the pending case.
   await sql`INSERT INTO agents (
     actor_id, owner_id, capabilities_description, tags,
-    message_handling_mode, handling_schedule, auto_greeting
+    message_handling_mode, handling_schedule, auto_greeting, claimed_at
   ) VALUES (
     ${agentId}, ${ownerId}, ${input.capabilities_description ?? null},
     ${input.tags as unknown as string[]},
     ${input.message_handling_mode}, ${input.handling_schedule ?? null},
-    ${input.auto_greeting ?? null}
+    ${input.auto_greeting ?? null}, now()
   )`;
 
   await sql`INSERT INTO api_keys (id, agent_id, key_hash, key_prefix)
@@ -179,6 +186,32 @@ agents.delete('/:id', async (c) => {
   await sql`UPDATE actors SET deleted_at = now(), status = 'deleted' WHERE id = ${id}`;
 
   return c.body(null, 204);
+});
+
+/**
+ * Finalise a self-registered agent's claim. Consumes the one-time token
+ * from the URL, binds the agent to the authenticated human, and flips
+ * the row into the "claimed" branch of the CHECK constraint atomically.
+ * The registration POST is public (agents-public.ts); this side is authed.
+ */
+agents.post('/claim/:token', async (c) => {
+  if (c.get('isAgent')) {
+    throw ApiError.forbidden('UNAUTHORIZED', 'Only humans can claim agents');
+  }
+  const sql = getSql(c);
+  const ownerId = c.get('currentActorId');
+  const token = c.req.param('token');
+  const row = await loadPendingByToken(sql, token);
+
+  await sql`UPDATE agents SET
+    owner_id         = ${ownerId},
+    claimed_at       = now(),
+    claim_token      = NULL,
+    claim_expires_at = NULL,
+    updated_at       = now()
+    WHERE actor_id = ${row.actor_id}`;
+
+  return c.json({ actor_id: row.actor_id }, 200);
 });
 
 agents.post('/:id/reset-api-key', async (c) => {

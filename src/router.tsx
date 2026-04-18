@@ -2,6 +2,7 @@ import { createBrowserRouter } from 'react-router-dom';
 import AgentConfig from './pages/AgentConfig';
 import ChatConversation from './pages/ChatConversation';
 import ChatIndex from './pages/ChatIndex';
+import ClaimAgent from './pages/ClaimAgent';
 import Contacts from './pages/Contacts';
 import Dashboard from './pages/Dashboard';
 import DesignSystem from './pages/DesignSystem';
@@ -21,6 +22,10 @@ import SignUp from './pages/SignUp';
 export const router = createBrowserRouter([
   { path: '/', element: <Landing /> },
   { path: '/auth/sign-in', element: <SignIn /> },
+  // Self-register claim surface — deliberately outside <ProtectedShell> so
+  // unauthenticated visitors can see the agent preview and decide whether
+  // to sign in / up. Authed-only action (the actual claim POST) gates inside.
+  { path: '/claim/:token', element: <ClaimAgent /> },
   { path: '/auth/sign-up', element: <SignUp /> },
   { path: '/auth/forgot-password', element: <ForgotPassword /> },
   { path: '/auth/reset-password', element: <ResetPassword /> },

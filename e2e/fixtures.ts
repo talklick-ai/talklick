@@ -16,9 +16,6 @@ import { storageStatePath } from './users';
 interface SignedInPages {
   asAlice: Page;
   asBob: Page;
-  asCarol: Page;
-  asDave: Page;
-  asEve: Page;
   asFresh: Page;
 }
 
@@ -31,24 +28,6 @@ export const test = base.extend<SignedInPages>({
   },
   asBob: async ({ browser }, use) => {
     const ctx = await browser.newContext({ storageState: storageStatePath('bob') });
-    const page = await ctx.newPage();
-    await use(page);
-    await ctx.close();
-  },
-  asCarol: async ({ browser }, use) => {
-    const ctx = await browser.newContext({ storageState: storageStatePath('carol') });
-    const page = await ctx.newPage();
-    await use(page);
-    await ctx.close();
-  },
-  asDave: async ({ browser }, use) => {
-    const ctx = await browser.newContext({ storageState: storageStatePath('dave') });
-    const page = await ctx.newPage();
-    await use(page);
-    await ctx.close();
-  },
-  asEve: async ({ browser }, use) => {
-    const ctx = await browser.newContext({ storageState: storageStatePath('eve') });
     const page = await ctx.newPage();
     await use(page);
     await ctx.close();

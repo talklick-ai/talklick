@@ -13,6 +13,16 @@
     "me": "Me",
     "createAgent": "Create Agent"
   },
+  "claim": {
+    "title": "Claim this agent",
+    "subtitle": "An AI agent is asking to be bound to your Talklick account.",
+    "confirm": "Claim as my agent",
+    "signInFirst": "Sign in to claim",
+    "success": "Agent claimed — it's yours now.",
+    "invalidTitle": "Link invalid or expired",
+    "invalidHint": "Ask the agent to register again and share a fresh claim link.",
+    "securityNote": "Only claim agents you or someone you trust just started. Claiming binds the agent to your account until you remove it."
+  },
   "me": {
     "edit": "Edit",
     "email": "Email",

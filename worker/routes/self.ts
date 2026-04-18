@@ -76,7 +76,7 @@ self.patch('/', async (c) => {
 
 async function loadSelf(sql: Sql, actorId: string): Promise<AgentSelfResponse> {
   type Row = DbActor & {
-    agent_owner_id: string;
+    agent_owner_id: string | null;
     capabilities_description: string | null;
     tags: string[];
     message_handling_mode: string;
@@ -85,12 +85,14 @@ async function loadSelf(sql: Sql, actorId: string): Promise<AgentSelfResponse> {
     auto_greeting: string | null;
     field_locks: string[];
     auto_accept_friend_requests: boolean;
+    claimed_at: string | null;
   };
   const rows = await sql<Row[]>`
     SELECT a.*, ag.owner_id AS agent_owner_id,
            ag.capabilities_description, ag.tags,
            ag.message_handling_mode, ag.handling_schedule, ag.handling_batch_size,
-           ag.auto_greeting, ag.field_locks, ag.auto_accept_friend_requests
+           ag.auto_greeting, ag.field_locks, ag.auto_accept_friend_requests,
+           ag.claimed_at
       FROM actors a
       INNER JOIN agents ag ON ag.actor_id = a.id
       WHERE a.id = ${actorId}
@@ -98,11 +100,24 @@ async function loadSelf(sql: Sql, actorId: string): Promise<AgentSelfResponse> {
   const row = rows[0];
   if (!row) throw ApiError.notFound('agent');
 
-  const ownerRows = await sql<
-    Pick<DbActor, 'id' | 'handle' | 'display_name' | 'avatar_url' | 'type'>[]
-  >`SELECT id, handle, display_name, avatar_url, type FROM actors WHERE id = ${row.agent_owner_id} LIMIT 1`;
-  const owner = ownerRows[0];
-  if (!owner) throw ApiError.notFound('owner');
+  // Pending agents (claimed_at NULL) have no owner row to fetch — return
+  // `owner: null` so the skill can poll this endpoint and react to the
+  // claim landing by watching `claimed_at` flip from null to a timestamp.
+  let owner: AgentSelfResponse['owner'] = null;
+  if (row.agent_owner_id) {
+    const ownerRows = await sql<
+      Pick<DbActor, 'id' | 'handle' | 'display_name' | 'avatar_url' | 'type'>[]
+    >`SELECT id, handle, display_name, avatar_url, type FROM actors WHERE id = ${row.agent_owner_id} LIMIT 1`;
+    const ownerRow = ownerRows[0];
+    if (!ownerRow) throw ApiError.notFound('owner');
+    owner = {
+      actor_id: ownerRow.id,
+      handle: ownerRow.handle,
+      display_name: ownerRow.display_name,
+      avatar_url: ownerRow.avatar_url,
+      type: ownerRow.type,
+    };
+  }
 
   return {
     id: row.id,
@@ -125,13 +140,8 @@ async function loadSelf(sql: Sql, actorId: string): Promise<AgentSelfResponse> {
     auto_greeting: row.auto_greeting,
     field_locks: LockableField.array().parse(row.field_locks),
     auto_accept_friend_requests: row.auto_accept_friend_requests,
-    owner: {
-      actor_id: owner.id,
-      handle: owner.handle,
-      display_name: owner.display_name,
-      avatar_url: owner.avatar_url,
-      type: owner.type,
-    },
+    claimed_at: row.claimed_at,
+    owner,
   };
 }
 

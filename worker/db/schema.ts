@@ -84,7 +84,8 @@ export interface DbHumanUser {
 
 export interface DbAgent {
   actor_id: string;
-  owner_id: string;
+  /** Null only while the agent is pending a claim — see `claimed_at`. */
+  owner_id: string | null;
   capabilities_description: string | null;
   tags: string[];
   message_handling_mode: string;
@@ -93,6 +94,12 @@ export interface DbAgent {
   auto_greeting: string | null;
   field_locks: string[];
   auto_accept_friend_requests: boolean;
+  /** One-time claim token (URL-safe); nullified on successful claim. */
+  claim_token: string | null;
+  /** When the pending registration expires and becomes eligible for GC. */
+  claim_expires_at: string | null;
+  /** Timestamp of ownership binding. Null ⇢ pending. */
+  claimed_at: string | null;
   created_at: string;
   updated_at: string;
 }

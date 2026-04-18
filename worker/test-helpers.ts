@@ -37,21 +37,32 @@ function loadFixtureFile(): FixtureFile {
 
 export const fixture = loadFixtureFile();
 
-/** Pick a seeded agent's API key by slug (`alice-butler`, `alice-scheduler`, `bob-helper`). */
-export function apiKeyFor(slug: 'alice-butler' | 'alice-scheduler' | 'bob-helper'): string {
-  const byDisplayName: Record<typeof slug, string> = {
-    'alice-butler': 'Alice Butler',
-    'alice-scheduler': 'Alice Scheduler',
-    'bob-helper': 'Bob Helper',
-  };
-  const name = byDisplayName[slug];
+type AgentSlug = 'alice-butler' | 'alice-scheduler' | 'bob-helper';
+
+const AGENT_DISPLAY_NAME: Record<AgentSlug, string> = {
+  'alice-butler': 'Alice Butler',
+  'alice-scheduler': 'Alice Scheduler',
+  'bob-helper': 'Bob Helper',
+};
+
+/** Pick a seeded agent's API key by slug. */
+export function apiKeyFor(slug: AgentSlug): string {
+  const name = AGENT_DISPLAY_NAME[slug];
   const agent = fixture.agents.find((a) => a.display_name === name);
   if (!agent) throw new Error(`Fixture agent ${slug} (${name}) not found`);
   return agent.api_key;
 }
 
+/** Pick a seeded agent's actor id by slug. Same slug namespace as `apiKeyFor`. */
+export function agentIdFor(slug: AgentSlug): string {
+  const name = AGENT_DISPLAY_NAME[slug];
+  const agent = fixture.agents.find((a) => a.display_name === name);
+  if (!agent) throw new Error(`Fixture agent ${slug} (${name}) not found`);
+  return agent.actor_id;
+}
+
 /** Read an actor id for a fixture human. */
-export function actorIdFor(slug: 'alice' | 'bob' | 'carol' | 'dave' | 'eve'): string {
+export function actorIdFor(slug: 'alice' | 'bob'): string {
   const row = fixture.users[slug];
   if (!row) throw new Error(`Fixture user ${slug} not found`);
   return row.actor_id;

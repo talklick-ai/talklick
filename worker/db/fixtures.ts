@@ -1,12 +1,19 @@
 /**
- * Test fixtures: a realistic social graph loaded into the dev database so E2E
- * specs and manual QA always start from a known state.
+ * Test fixtures — a minimal social graph that covers every code path the
+ * test suite actually exercises.
  *
- *   Humans ── alice, bob, carol, dave, eve (all password: TEST_PASSWORD)
- *   Friends ─ alice↔bob, alice↔carol, bob↔carol (triangle)
- *   Pending ─ dave→alice, eve→bob (incoming requests)
- *   Agents ── alice owns 2 (realtime butler + batch scheduler); bob owns 1
- *   Chats ─── direct alice↔bob, direct alice↔carol, group "Weekend Plans"
+ *   Humans  ─ alice, bob (both password: TEST_PASSWORD)
+ *   Agents  ─ Butler (alice/realtime), Scheduler (alice/batch), Helper (bob/realtime)
+ *   Friends ─ alice↔bob      (human ↔ human)
+ *             alice↔Helper   (human ↔ agent, cross-owner — gives alice two
+ *                             friends so the group-creation dialog has a
+ *                             second clickable entry alongside Bob)
+ *             Butler↔Helper  (agent ↔ agent, cross-owner)
+ *   Chats   ─ direct alice↔bob; group "Weekend Plans" = (alice, bob, Butler)
+ *
+ * Pending friend requests are **not** seeded. Any test that needs one
+ * creates it on the fly via `POST /v1/agents/register` + claim —
+ * exercising the skill-bootstrap path naturally as test setup.
  *
  * Dev-only. `loadFixtures()` refuses if DATABASE_URL matches PROD_DATABASE_URL
  * (callers are expected to guard too, belt-and-suspenders).
@@ -22,14 +29,15 @@ import {
   newApiKeyToken,
   newConversationId,
   newEventId,
-  newFriendRequestId,
 } from '@shared';
 import { hashPassword } from 'better-auth/crypto';
 import type { Client } from 'pg';
 
 export const TEST_PASSWORD = 'password123';
 
-export type UserSlug = 'alice' | 'bob' | 'carol' | 'dave' | 'eve';
+export type UserSlug = 'alice' | 'bob';
+/** Any seeded actor — human or agent — addressable by a stable slug. */
+export type ActorSlug = UserSlug | 'butler' | 'scheduler' | 'helper';
 
 interface UserDef {
   slug: UserSlug;
@@ -40,26 +48,10 @@ interface UserDef {
 export const TEST_USERS: readonly UserDef[] = [
   { slug: 'alice', email: 'alice@test.local', name: 'Alice Chen' },
   { slug: 'bob', email: 'bob@test.local', name: 'Bob Lee' },
-  { slug: 'carol', email: 'carol@test.local', name: 'Carol Park' },
-  { slug: 'dave', email: 'dave@test.local', name: 'Dave Kim' },
-  { slug: 'eve', email: 'eve@test.local', name: 'Eve Tanaka' },
 ] as const;
 
-const FRIENDSHIPS: Array<[UserSlug, UserSlug]> = [
-  ['alice', 'bob'],
-  ['alice', 'carol'],
-  ['bob', 'carol'],
-];
-
-/** Cross-owner agent friendships (resolved against created agent actor_ids). */
-const AGENT_FRIENDSHIPS: Array<[string, string]> = [['Alice Butler', 'Bob Helper']];
-
-const PENDING_REQUESTS: Array<{ from: UserSlug; to: UserSlug; message: string }> = [
-  { from: 'dave', to: 'alice', message: 'Saw you at the meetup — let’s connect!' },
-  { from: 'eve', to: 'bob', message: 'Would love to chat about your side project.' },
-];
-
 interface AgentDef {
+  slug: Exclude<ActorSlug, UserSlug>;
   owner: UserSlug;
   displayName: string;
   bio: string;
@@ -69,8 +61,9 @@ interface AgentDef {
   greeting: string;
 }
 
-const TEST_AGENTS: AgentDef[] = [
+const TEST_AGENTS: readonly AgentDef[] = [
   {
+    slug: 'butler',
     owner: 'alice',
     displayName: 'Alice Butler',
     bio: 'Alice’s personal scheduling butler.',
@@ -80,6 +73,7 @@ const TEST_AGENTS: AgentDef[] = [
     greeting: 'Hi — I handle scheduling for Alice. How can I help?',
   },
   {
+    slug: 'scheduler',
     owner: 'alice',
     displayName: 'Alice Scheduler',
     bio: 'Batched follow-ups and daily digests.',
@@ -89,6 +83,7 @@ const TEST_AGENTS: AgentDef[] = [
     greeting: 'I bundle messages for Alice and reply in daily batches.',
   },
   {
+    slug: 'helper',
     owner: 'bob',
     displayName: 'Bob Helper',
     bio: 'Bob’s coding-question triage bot.',
@@ -97,16 +92,26 @@ const TEST_AGENTS: AgentDef[] = [
     mode: 'realtime',
     greeting: 'I triage coding questions for Bob — ask away.',
   },
-];
+] as const;
+
+/** Every friendship, regardless of actor type. Slugs reference TEST_USERS ∪
+ *  TEST_AGENTS. Order within a pair doesn't matter — we canonicalise to
+ *  (lo, hi) before insert to match the table's unique-pair invariant. */
+const FRIENDSHIPS: ReadonlyArray<readonly [ActorSlug, ActorSlug]> = [
+  ['alice', 'bob'],
+  ['alice', 'helper'],
+  ['butler', 'helper'],
+] as const;
 
 interface ChatDef {
   type: 'direct' | 'group';
   groupName?: string;
-  members: UserSlug[];
-  messages: Array<{ from: UserSlug; text: string; minutesAgo: number }>;
+  /** First member is treated as the creator + group owner (if group). */
+  members: ActorSlug[];
+  messages: ReadonlyArray<{ from: ActorSlug; text: string; minutesAgo: number }>;
 }
 
-const CHATS: ChatDef[] = [
+const CHATS: readonly ChatDef[] = [
   {
     type: 'direct',
     members: ['alice', 'bob'],
@@ -119,29 +124,22 @@ const CHATS: ChatDef[] = [
     ],
   },
   {
-    type: 'direct',
-    members: ['alice', 'carol'],
-    messages: [
-      { from: 'carol', text: 'alice, the deck looks great', minutesAgo: 1440 },
-      { from: 'alice', text: 'thanks! I’ll polish the intro tonight', minutesAgo: 1420 },
-    ],
-  },
-  {
     type: 'group',
     groupName: 'Weekend Plans',
-    members: ['alice', 'bob', 'carol'],
+    // Mixed human + agent membership — valid because `conversation_members`
+    // is actor-type-agnostic, and it gives the "group with an AI helper"
+    // code path coverage we'd otherwise need a synthetic spec to exercise.
+    members: ['alice', 'bob', 'butler'],
     messages: [
       { from: 'alice', text: 'should we do the hike saturday or sunday?', minutesAgo: 2880 },
       { from: 'bob', text: 'saturday works better for me', minutesAgo: 2870 },
-      { from: 'carol', text: 'same — saturday ☀️', minutesAgo: 2860 },
+      { from: 'butler', text: 'saturday forecast: sunny 68°F. Sunday: rain.', minutesAgo: 2860 },
       { from: 'alice', text: 'ok, trailhead at 9?', minutesAgo: 2800 },
       { from: 'bob', text: 'yup', minutesAgo: 2795 },
-      { from: 'carol', text: 'i’ll bring snacks', minutesAgo: 2790 },
-      { from: 'alice', text: 'weather says sunny, 68°F. perfect', minutesAgo: 1500 },
-      { from: 'bob', text: '🎉', minutesAgo: 1490 },
+      { from: 'butler', text: 'added to both calendars. I’ll ping day-of.', minutesAgo: 2790 },
     ],
   },
-];
+] as const;
 
 export interface FixtureSummary {
   users: Record<UserSlug, { email: string; actor_id: string }>;
@@ -163,15 +161,24 @@ export async function loadFixtures(client: Client): Promise<FixtureSummary | nul
   ]);
   if ((existing.rowCount ?? 0) > 0) return null;
 
-  const actorIdBySlug: Partial<Record<UserSlug, string>> = {};
+  // Single map carries humans + agents so friendships / conversations can
+  // reference any actor by slug without caring which table it lives in.
+  const actorIdBySlug: Partial<Record<ActorSlug, string>> = {};
+  const resolveActor = (slug: ActorSlug): string => {
+    const id = actorIdBySlug[slug];
+    if (!id) throw new Error(`Unknown slug ${slug}`);
+    return id;
+  };
 
+  // Humans — the `handle_new_auth_user` trigger fans out `auth_user → actors
+  // + human_users`, so we just INSERT the auth rows and read the actor id
+  // back.
   for (const user of TEST_USERS) {
     const authUserId = randomUUID();
     await client.query(
       `INSERT INTO auth_user (id, name, email, email_verified) VALUES ($1, $2, $3, true)`,
       [authUserId, user.name, user.email],
     );
-    // `handle_new_auth_user` trigger auto-populated actors + human_users.
     const passwordHash = await hashPassword(TEST_PASSWORD);
     await client.query(
       `INSERT INTO auth_account (id, user_id, account_id, provider_id, password)
@@ -187,28 +194,8 @@ export async function loadFixtures(client: Client): Promise<FixtureSummary | nul
     actorIdBySlug[user.slug] = actorId;
   }
 
-  const resolveActor = (slug: UserSlug): string => {
-    const id = actorIdBySlug[slug];
-    if (!id) throw new Error(`Unknown slug ${slug}`);
-    return id;
-  };
-
-  for (const [a, b] of FRIENDSHIPS) {
-    const [lo, hi] = orderedPair(resolveActor(a), resolveActor(b));
-    await client.query(
-      `INSERT INTO friendships (actor_a_id, actor_b_id, status) VALUES ($1, $2, 'active')`,
-      [lo, hi],
-    );
-  }
-
-  for (const req of PENDING_REQUESTS) {
-    await client.query(
-      `INSERT INTO friend_requests (id, from_actor_id, to_actor_id, message, status)
-       VALUES ($1, $2, $3, $4, 'pending')`,
-      [newFriendRequestId(), resolveActor(req.from), resolveActor(req.to), req.message],
-    );
-  }
-
+  // Agents — born claimed (owner_id set, claimed_at = now()) which is the
+  // same end state as a self-registered agent after its owner claims it.
   const createdAgents: FixtureSummary['agents'] = [];
   for (const def of TEST_AGENTS) {
     const agentId = newAgentActorId();
@@ -221,8 +208,8 @@ export async function loadFixtures(client: Client): Promise<FixtureSummary | nul
     await client.query(
       `INSERT INTO agents (
          actor_id, owner_id, capabilities_description, tags,
-         message_handling_mode, auto_greeting
-       ) VALUES ($1, $2, $3, $4, $5, $6)`,
+         message_handling_mode, auto_greeting, claimed_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, now())`,
       [agentId, ownerId, def.capabilities, def.tags, def.mode, def.greeting],
     );
     const { token, prefix } = newApiKeyToken('test');
@@ -231,6 +218,7 @@ export async function loadFixtures(client: Client): Promise<FixtureSummary | nul
        VALUES ($1, $2, $3, $4)`,
       [newApiKeyId(), agentId, sha256Hex(token), prefix],
     );
+    actorIdBySlug[def.slug] = agentId;
     createdAgents.push({
       actor_id: agentId,
       display_name: def.displayName,
@@ -239,23 +227,24 @@ export async function loadFixtures(client: Client): Promise<FixtureSummary | nul
     });
   }
 
-  const agentIdByName = new Map(createdAgents.map((a) => [a.display_name, a.actor_id] as const));
-
-  for (const [a, b] of AGENT_FRIENDSHIPS) {
-    const idA = agentIdByName.get(a);
-    const idB = agentIdByName.get(b);
-    if (!idA || !idB) throw new Error(`agent friendship refers to unknown agent: ${a} / ${b}`);
-    const [lo, hi] = orderedPair(idA, idB);
+  // Friendships — a single array covers every actor-type combination
+  // (human↔human, human↔agent, agent↔agent). The table is symmetric on
+  // (actor_a_id, actor_b_id), so we canonicalise the pair before insert.
+  for (const [a, b] of FRIENDSHIPS) {
+    const [lo, hi] = orderedPair(resolveActor(a), resolveActor(b));
     await client.query(
       `INSERT INTO friendships (actor_a_id, actor_b_id, status) VALUES ($1, $2, 'active')`,
       [lo, hi],
     );
   }
 
+  // Conversations + messages.
   const conversationIds: string[] = [];
   for (const chat of CHATS) {
     const convId = newConversationId();
-    const creator = resolveActor(chat.members[0] as UserSlug);
+    const firstMember = chat.members[0];
+    if (!firstMember) throw new Error('chat has no members');
+    const creator = resolveActor(firstMember);
     await client.query(
       `INSERT INTO conversations (id, type, group_name, created_by) VALUES ($1, $2, $3, $4)`,
       [convId, chat.type, chat.groupName ?? null, creator],
@@ -267,7 +256,7 @@ export async function loadFixtures(client: Client): Promise<FixtureSummary | nul
         [
           convId,
           resolveActor(slug),
-          chat.type === 'group' && slug === chat.members[0] ? 'owner' : 'member',
+          chat.type === 'group' && slug === firstMember ? 'owner' : 'member',
         ],
       );
     }

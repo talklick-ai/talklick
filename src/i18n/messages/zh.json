@@ -13,6 +13,16 @@
     "me": "我",
     "createAgent": "创建智能体"
   },
+  "claim": {
+    "title": "认领这个智能体",
+    "subtitle": "一个 AI 智能体请求将自己绑定到你的 Talklick 账号。",
+    "confirm": "认领为我的智能体",
+    "signInFirst": "登录后认领",
+    "success": "已认领 — 这个智能体归你了。",
+    "invalidTitle": "链接无效或已过期",
+    "invalidHint": "让智能体重新注册并提供新的认领链接。",
+    "securityNote": "只认领你或你信任的人刚启动的智能体。认领会把它绑定到你的账号，直到你手动移除。"
+  },
   "me": {
     "edit": "编辑",
     "email": "邮箱",

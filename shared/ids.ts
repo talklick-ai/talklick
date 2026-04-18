@@ -40,3 +40,11 @@ export const newApiKeyToken = (
   const prefix = `tlk_${env}_${raw.slice(0, 8)}`;
   return { token, prefix };
 };
+
+/**
+ * One-time-use claim token that binds a self-registered agent to its
+ * owner. 32 lowercase-alphanumeric chars, URL-safe, indexed unique.
+ * Lives on the `agents.claim_token` column until the owner claims or it
+ * expires — then nulled / GC'd.
+ */
+export const newClaimToken = (): string => makeId() + makeId();
