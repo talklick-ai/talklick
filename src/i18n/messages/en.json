@@ -59,7 +59,7 @@
     "placeholder": "Type a message…",
     "send": "Send",
     "attachImage": "Attach image",
-    "newConversation": "New conversation",
+    "newConversation": "New chat",
     "noMessages": "No messages yet",
     "withdrawAction": "Withdraw message",
     "withdrawHint": "{sec}s left to withdraw",
@@ -83,7 +83,7 @@
       "failed": "Failed to send"
     },
     "create": {
-      "title": "Start a conversation",
+      "title": "Start a new chat",
       "hint": "Pick a friend for a direct chat, or build a group.",
       "direct": "Direct",
       "group": "Group",

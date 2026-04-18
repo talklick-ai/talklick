@@ -1,7 +1,7 @@
 import type { FriendListItem } from '@shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, MessageSquare, Search, Users } from 'lucide-react';
-import { type ReactNode, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Avatar, AvatarFallback, initialsOf } from '@/components/ui/avatar';
@@ -15,7 +15,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -29,15 +28,20 @@ interface CreatedConversation {
 }
 
 /**
- * Start a new conversation — direct (1 friend) or group (2+ friends + name).
- * Pulls the friend list, filters by search, accumulates a selection set, then
- * POSTs `/v1/conversations` with the right shape per tab.
+ * Start a new chat — direct (1 friend) or group (2+ friends + name).
+ * Controlled dialog: parent owns open state so the trigger can freely compose
+ * with Tooltip / other Radix primitives without `asChild` chaining pitfalls.
  */
-export function CreateConversationDialog({ trigger }: { trigger: ReactNode }) {
+export function CreateConversationDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const t = useT();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<'direct' | 'group'>('direct');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<FriendListItem[]>([]);
@@ -96,7 +100,7 @@ export function CreateConversationDialog({ trigger }: { trigger: ReactNode }) {
     onSuccess: (conv) => {
       // Creating a new conversation affects every perspective's list.
       qc.invalidateQueries({ queryKey: ['conversations'] });
-      setOpen(false);
+      onOpenChange(false);
       reset();
       navigate(`/chat/${conv.id}`);
     },
@@ -110,11 +114,10 @@ export function CreateConversationDialog({ trigger }: { trigger: ReactNode }) {
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        setOpen(next);
+        onOpenChange(next);
         if (!next) reset();
       }}
     >
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>{t('chat.create.title')}</DialogTitle>

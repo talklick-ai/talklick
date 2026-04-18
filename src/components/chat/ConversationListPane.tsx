@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { BellOff, BellRing, EyeOff, MoreHorizontal, Pin, PinOff, Plus, Search } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Avatar, AvatarFallback, initialsOf } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -39,6 +40,7 @@ export function ConversationListPane() {
   const { actingAs } = usePerspective();
   const { conversationId } = useParams<{ conversationId?: string }>();
   const listKey = qk.conversations.list(actingAs);
+  const [createOpen, setCreateOpen] = useState(false);
 
   const { data, isLoading } = useQuery<{ conversations: ConversationListItem[] }>({
     queryKey: listKey,
@@ -74,18 +76,22 @@ export function ConversationListPane() {
           className="h-8 border-0 bg-transparent shadow-none focus-visible:ring-0"
         />
         {!actingAs && (
-          <CreateConversationDialog
-            trigger={
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button size="icon-sm" variant="ghost" aria-label={t('chat.newConversation')}>
-                    <Plus className="h-4 w-4" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>{t('chat.newConversation')}</TooltipContent>
-              </Tooltip>
-            }
-          />
+          <>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={t('chat.newConversation')}
+                  onClick={() => setCreateOpen(true)}
+                >
+                  <Plus className="h-4 w-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{t('chat.newConversation')}</TooltipContent>
+            </Tooltip>
+            <CreateConversationDialog open={createOpen} onOpenChange={setCreateOpen} />
+          </>
         )}
       </div>
 

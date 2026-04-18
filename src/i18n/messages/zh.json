@@ -59,7 +59,7 @@
     "placeholder": "输入消息…",
     "send": "发送",
     "attachImage": "发送图片",
-    "newConversation": "新对话",
+    "newConversation": "发起聊天",
     "noMessages": "还没有消息",
     "withdrawAction": "撤回消息",
     "withdrawHint": "还剩 {sec} 秒可撤回",
@@ -83,7 +83,7 @@
       "failed": "发送失败"
     },
     "create": {
-      "title": "开启新对话",
+      "title": "发起新聊天",
       "hint": "选一位好友直聊，或拉一个群。",
       "direct": "私聊",
       "group": "群聊",
