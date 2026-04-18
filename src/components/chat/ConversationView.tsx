@@ -1,15 +1,18 @@
 import type { Event, MeResponse } from '@shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Eye } from 'lucide-react';
 import type { SidebarAgent } from '@/components/AppShell';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 import { useConversationSocket } from '@/lib/conversation-socket';
+import { enqueue as enqueueSend } from '@/lib/outbox';
 import { usePerspective } from '@/lib/perspective';
 import { qk } from '@/lib/query-keys';
+import { useOutboxItems } from '@/lib/use-outbox';
 import { Composer, type OutgoingMessage } from './Composer';
 import { EventRenderer } from './EventRenderer';
 import { MessageBubble } from './MessageBubble';
+import { PendingMessageBubble } from './PendingMessageBubble';
 import { SendDirectiveDialog } from './SendDirectiveDialog';
 
 interface ConversationDetail {
@@ -21,7 +24,6 @@ interface ConversationDetail {
 
 export function ConversationView({ conversationId }: { conversationId: string }) {
   const t = useT();
-  const qc = useQueryClient();
   const { actingAs } = usePerspective();
 
   const { data: myAgents } = useQuery<{ agents: SidebarAgent[] }>({
@@ -56,17 +58,24 @@ export function ConversationView({ conversationId }: { conversationId: string })
   // Real-time updates: WS invalidates the events query on every new event.
   useConversationSocket(conversationId);
 
-  const send = useMutation({
-    mutationFn: (msg: OutgoingMessage) =>
-      apiFetch(`/v1/conversations/${conversationId}/messages`, {
-        method: 'POST',
-        body: JSON.stringify({ ...msg, client_id: crypto.randomUUID() }),
-      }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.events.list(conversationId) }),
-  });
+  // Pending outbox items for this conversation, rendered inline after the
+  // real events so the UI is instant even offline. The server's `client_id`
+  // dedup means when a pending item finally sends, it lands as a real event
+  // with the same id; we drop the pending copy.
+  const pendingItems = useOutboxItems(conversationId);
+
+  const send = (msg: OutgoingMessage) => {
+    void enqueueSend({
+      client_id: crypto.randomUUID(),
+      conversation_id: conversationId,
+      type: msg.type,
+      payload: msg.payload as Record<string, unknown>,
+    });
+  };
 
   const events = eventData?.events ?? [];
-  const sorted = [...events].sort((a, b) => a.event_seq - b.event_seq);
+  const sortedEvents = [...events].sort((a, b) => a.event_seq - b.event_seq);
+  const pending = pendingItems.filter((p) => !events.some((e) => e.client_id === p.client_id));
 
   return (
     <div className="flex flex-1 flex-col">
@@ -79,19 +88,22 @@ export function ConversationView({ conversationId }: { conversationId: string })
       <div className="flex-1 overflow-y-auto p-4">
         {isLoading ? (
           <div className="text-sm text-muted-foreground">{t('common.loading')}</div>
-        ) : sorted.length === 0 ? (
+        ) : sortedEvents.length === 0 && pending.length === 0 ? (
           <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
             {t('chat.noMessages')}
           </div>
         ) : (
           <div className="space-y-3">
-            {sorted.map((e) =>
+            {sortedEvents.map((e) =>
               e.type.startsWith('message.') ? (
                 <MessageBubble key={e.id} event={e} isMine={e.actor.actor_id === myActorId} />
               ) : (
                 <EventRenderer key={e.id} event={e} />
               ),
             )}
+            {pending.map((p) => (
+              <PendingMessageBubble key={p.client_id} item={p} />
+            ))}
           </div>
         )}
       </div>
@@ -110,7 +122,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
           )}
         </div>
       ) : (
-        <Composer onSend={(msg) => send.mutate(msg)} disabled={send.isPending} />
+        <Composer onSend={send} />
       )}
     </div>
   );

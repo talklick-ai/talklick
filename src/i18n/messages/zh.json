@@ -72,6 +72,10 @@
       "like": "赞",
       "dislike": "踩"
     },
+    "pending": {
+      "sending": "发送中…",
+      "failed": "发送失败"
+    },
     "create": {
       "title": "开启新对话",
       "hint": "选一位好友直聊，或拉一个群。",
@@ -177,6 +181,11 @@
       "title": "语言",
       "description": "选择语言。"
     }
+  },
+  "connection": {
+    "offline": "当前离线——历史消息从本地缓存加载。",
+    "offlineWithPending": "当前离线——{count} 条消息已排队，恢复网络后自动发送。",
+    "sendingPending": "正在发送 {count} 条排队的消息…"
   },
   "errors": {
     "generic": "出错了"

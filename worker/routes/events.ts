@@ -69,6 +69,7 @@ conversationEvents.get('/:id/events', async (c) => {
         streaming_state: e.streaming_state,
         partial_content: e.partial_content,
         withdrawn_at: e.withdrawn_at,
+        client_id: e.client_id,
         reaction_counts: {
           like: Number(e.like_count),
           dislike: Number(e.dislike_count),

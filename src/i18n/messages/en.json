@@ -72,6 +72,10 @@
       "like": "Like",
       "dislike": "Dislike"
     },
+    "pending": {
+      "sending": "Sending…",
+      "failed": "Failed to send"
+    },
     "create": {
       "title": "Start a conversation",
       "hint": "Pick a friend for a direct chat, or build a group.",
@@ -177,6 +181,11 @@
       "title": "Language",
       "description": "Choose your language."
     }
+  },
+  "connection": {
+    "offline": "You're offline — recent messages will load from cache.",
+    "offlineWithPending": "You're offline — {count} message(s) queued to send when you're back.",
+    "sendingPending": "Sending {count} queued message(s)…"
   },
   "errors": {
     "generic": "Something went wrong"

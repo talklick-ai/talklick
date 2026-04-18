@@ -19,6 +19,7 @@ import { usePerspective } from '@/lib/perspective';
 import { qk } from '@/lib/query-keys';
 import { cn, isMac } from '@/lib/utils';
 import { useCommandPalette } from './CommandPalette';
+import { ConnectionBanner } from './ConnectionBanner';
 import { PerspectiveBanner } from './PerspectiveBanner';
 
 /**
@@ -123,6 +124,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <ConnectionBanner />
         {activeAgent && <PerspectiveBanner agent={activeAgent} />}
         <div className="flex-1 overflow-hidden">{children}</div>
       </main>
