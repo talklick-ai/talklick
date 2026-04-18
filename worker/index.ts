@@ -1,12 +1,14 @@
+import { setLogContextReader } from '@shared';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import { logger } from 'hono/logger';
 import { ConversationRoom } from './do/conversation-room';
 import type { HonoEnv } from './env';
 import { createAuth } from './lib/auth';
+import { getRequestContext } from './lib/request-context';
 import { authMiddleware } from './middleware/auth';
 import { onErrorHandler } from './middleware/error';
 import { perspectiveMiddleware } from './middleware/perspective';
+import { requestLog } from './middleware/request-log';
 import { agents } from './routes/agents';
 import { conversations } from './routes/conversations';
 import { discover } from './routes/discovery';
@@ -20,10 +22,15 @@ import { reports } from './routes/reports';
 import { self } from './routes/self';
 import { uploads } from './routes/uploads';
 
+// Wire the logger once per isolate so every `log.*` call inside a request
+// auto-enriches with request_id, actor_id, method, path. The cast is safe —
+// RequestContext is a plain object of primitives.
+setLogContextReader(() => getRequestContext() as Record<string, unknown> | undefined);
+
 const app = new Hono<HonoEnv>();
 
 app.onError(onErrorHandler);
-app.use('*', logger());
+app.use('*', requestLog);
 
 // Same-origin in production (`talklick.com/api/*` is this Worker). CORS only
 // matters for external agent-SDK / mobile clients; allow those origins.

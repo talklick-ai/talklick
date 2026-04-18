@@ -1,68 +1,60 @@
 /**
- * Structured JSON logger.
+ * Structured JSON logger — the single emitter used across both the Worker
+ * and the SPA. Every call produces one JSON object with a fixed shape so
+ * Cloudflare Workers Logs can index every field out of the box:
  *
- * Every call emits one JSON object via `console.*` — Cloudflare Workers Logs
- * automatically indexes every top-level field, so `actor_id`, `request_id`,
- * `duration_ms` etc. become filterable dimensions without regex.
+ *   log.info('message_sent', { event_id, conversation_id });
+ *   // → {"level":"info","event":"message_sent","timestamp":"…",
+ *   //    "request_id":"…","actor_id":"…","event_id":"…",
+ *   //    "conversation_id":"…"}
  *
- *     log.info('event_appended', { event_id, conversation_id });
- *
- *     // →  {"level":"info","msg":"event_appended","event_id":"ev_...", ...}
- *
- * Use `.with(fields)` to build a request-scoped child logger whose fields
- * are merged into every subsequent emit:
- *
- *     const reqLog = log.with({ request_id, actor_id });
- *     reqLog.warn('rate_limited', { retry_after: 30 });
- *
- * Keep messages short and stable (`snake_case` verbs/events) and put data in
- * fields — this is what makes them greppable and groupable.
+ * Correlation fields (`request_id`, `actor_id`, …) are pulled from a
+ * pluggable reader registered at boot via `setLogContextReader`. In the
+ * Worker the reader returns the AsyncLocalStorage store; in the browser
+ * nothing registers and the fields are simply absent. No other code path
+ * threads correlation state — every business log line is one call.
  */
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
-
 export type LogFields = Record<string, unknown>;
+export type LogContextReader = () => LogFields | undefined;
 
-export class Logger {
-  constructor(private readonly base: LogFields = {}) {}
+let contextReader: LogContextReader | undefined;
 
-  with(fields: LogFields): Logger {
-    return new Logger({ ...this.base, ...fields });
-  }
+/** Install the request-context reader. Called once at Worker boot. */
+export function setLogContextReader(reader: LogContextReader): void {
+  contextReader = reader;
+}
 
-  debug(msg: string, fields?: LogFields): void {
-    this.emit('debug', msg, fields);
-  }
-  info(msg: string, fields?: LogFields): void {
-    this.emit('info', msg, fields);
-  }
-  warn(msg: string, fields?: LogFields): void {
-    this.emit('warn', msg, fields);
-  }
-  error(msg: string, fields?: LogFields): void {
-    this.emit('error', msg, fields);
-  }
-
-  private emit(level: LogLevel, msg: string, fields?: LogFields): void {
-    const entry = { level, msg, ...this.base, ...fields };
-    // Route to the matching console method so CF Logs records the correct
-    // severity — each method maps to its own Workers Logs level.
-    switch (level) {
-      case 'debug':
-        console.debug(entry);
-        return;
-      case 'info':
-        console.log(entry);
-        return;
-      case 'warn':
-        console.warn(entry);
-        return;
-      case 'error':
-        console.error(entry);
-        return;
-    }
+function emit(level: LogLevel, event: string, fields?: LogFields): void {
+  const entry = {
+    level,
+    event,
+    timestamp: new Date().toISOString(),
+    ...(contextReader?.() ?? {}),
+    ...fields,
+  };
+  // Route to the console method matching the severity — Workers Logs uses
+  // this to classify the record. `log`/`info` → info, others obvious.
+  switch (level) {
+    case 'debug':
+      console.debug(entry);
+      return;
+    case 'info':
+      console.info(entry);
+      return;
+    case 'warn':
+      console.warn(entry);
+      return;
+    case 'error':
+      console.error(entry);
+      return;
   }
 }
 
-/** Default logger for top-level code outside a request scope. */
-export const log = new Logger();
+export const log = {
+  debug: (event: string, fields?: LogFields) => emit('debug', event, fields),
+  info: (event: string, fields?: LogFields) => emit('info', event, fields),
+  warn: (event: string, fields?: LogFields) => emit('warn', event, fields),
+  error: (event: string, fields?: LogFields) => emit('error', event, fields),
+};

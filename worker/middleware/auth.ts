@@ -4,6 +4,7 @@ import type { DbApiKey, DbHumanUser } from '../db';
 import type { HonoEnv } from '../env';
 import { createAuth } from '../lib/auth';
 import { getSql } from '../lib/db-context';
+import { updateRequestContext } from '../lib/request-context';
 
 /**
  * Request authentication.
@@ -32,6 +33,7 @@ export const authMiddleware: MiddlewareHandler<HonoEnv> = async (c, next) => {
   const resolved = apiKey ? await resolveApiKey(c, apiKey) : await resolveHumanSession(c);
   c.set('currentActorId', resolved.actorId);
   c.set('isAgent', resolved.isAgent);
+  updateRequestContext({ actor_id: resolved.actorId, is_agent: resolved.isAgent });
   return next();
 };
 

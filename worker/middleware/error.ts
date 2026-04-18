@@ -1,12 +1,13 @@
-import { ApiError } from '@shared';
+import { ApiError, log } from '@shared';
 import type { ErrorHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { HonoEnv } from '../env';
 
 /**
- * Global error handler. Unknown errors surface their name/message + stack in
- * development so they're visible in Wrangler's console; production sees only
- * a generic 500 to avoid leaking internals.
+ * Global error handler. ApiError + HTTPException render cleanly and don't
+ * need logging (they're expected control flow). Everything else is an
+ * unhandled_error — logged with stack, and surfaced to the client only
+ * in dev so we don't leak internals in production.
  */
 export const onErrorHandler: ErrorHandler<HonoEnv> = (err, c) => {
   if (err instanceof ApiError) {
@@ -17,7 +18,8 @@ export const onErrorHandler: ErrorHandler<HonoEnv> = (err, c) => {
   }
 
   const e = err as Error;
-  console.error('[api] Unhandled error:', e.stack ?? e);
+  log.error('unhandled_error', { name: e.name, message: e.message, stack: e.stack });
+
   const isDev = c.env.ENVIRONMENT !== 'production';
   return c.json(
     {

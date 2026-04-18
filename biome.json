@@ -63,7 +63,7 @@
         "useNodejsImportProtocol": "error"
       },
       "suspicious": {
-        "noConsole": { "level": "warn", "options": { "allow": ["warn", "error", "info"] } },
+        "noConsole": "error",
         "noExplicitAny": "warn"
       },
       "correctness": {
@@ -96,7 +96,14 @@
       }
     },
     {
-      "includes": ["shared/log.ts", "scripts/**"],
+      "includes": [
+        "shared/log.ts",
+        "scripts/**",
+        "worker/db/push.ts",
+        "worker/db/seed.ts",
+        "worker/db/reset.ts",
+        "public/sw.js"
+      ],
       "linter": {
         "rules": {
           "suspicious": {
