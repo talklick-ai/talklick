@@ -1,7 +1,7 @@
 import type { AgentHandlingMode, LockableField } from '@shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNowStrict } from 'date-fns';
-import { AlertTriangle, Bot, Eye, KeyRound, Lock, Settings2 } from 'lucide-react';
+import { AlertTriangle, Bot, Eye, KeyRound, Lock, RotateCw, Settings2 } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -20,8 +20,11 @@ import {
 import { Avatar, AvatarFallback, initialsOf } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { CopyButton } from '@/components/ui/copy-button';
+import { IdBadge } from '@/components/ui/id-badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { TagInput } from '@/components/ui/tag-input';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 import { qk } from '@/lib/query-keys';
@@ -29,7 +32,6 @@ import { cn } from '@/lib/utils';
 
 interface AgentDetail {
   actor_id: string;
-  /** Always null for user-created agents — agents have no handle. */
   handle: string | null;
   display_name: string;
   avatar_url: string | null;
@@ -108,7 +110,17 @@ export default function AgentConfig() {
       }),
     onSuccess: (fresh) => {
       qc.invalidateQueries({ queryKey: qk.agent(agentId) });
-      toast.success(fresh.api_key, { duration: 30_000, description: 'New API key (saved once)' });
+      toast.success('New API key issued', {
+        description: 'Copy it now — it will never be shown again.',
+        duration: 60_000,
+        action: {
+          label: 'Copy',
+          onClick: () => {
+            navigator.clipboard.writeText(fresh.api_key);
+            toast.success('Copied');
+          },
+        },
+      });
     },
   });
 
@@ -133,7 +145,9 @@ export default function AgentConfig() {
           </Avatar>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-xl font-semibold">{data.display_name}</h1>
-            <p className="tabular truncate text-xs text-muted-foreground">{data.actor_id}</p>
+            <div className="mt-1 flex items-center gap-2">
+              <IdBadge value={data.actor_id} truncate={16} label="Copy agent id" />
+            </div>
           </div>
           <Button variant="outline" onClick={() => navigate(`/agents/${agentId}/chat`)}>
             <Eye className="h-4 w-4" />
@@ -211,12 +225,13 @@ function BasicTab({
 }) {
   const [display, setDisplay] = useState(agent.display_name);
   const [bio, setBio] = useState(agent.bio ?? '');
-  const [tagsStr, setTagsStr] = useState(agent.tags.join(', '));
+  const [tags, setTags] = useState<string[]>(agent.tags);
   const [discoverability, setDiscoverability] = useState(agent.discoverability);
+  const tagsSame = tags.length === agent.tags.length && tags.every((v, i) => v === agent.tags[i]);
   const dirty =
     display !== agent.display_name ||
     (bio || null) !== agent.bio ||
-    tagsStr !== agent.tags.join(', ') ||
+    !tagsSame ||
     discoverability !== agent.discoverability;
 
   return (
@@ -225,16 +240,19 @@ function BasicTab({
         <Input value={display} onChange={(e) => setDisplay(e.target.value)} />
       </Field>
       <Field label="Agent ID" hint="Stable identifier — the only address other actors need.">
-        <Input value={agent.actor_id} disabled className="tabular" />
+        <div className="flex items-center gap-2">
+          <Input value={agent.actor_id} disabled className="font-mono tabular-nums" />
+          <CopyButton value={agent.actor_id} size="md" label="Copy agent id" />
+        </div>
       </Field>
       <Field label="Bio">
         <Input value={bio} onChange={(e) => setBio(e.target.value)} />
       </Field>
-      <Field label="Tags (comma separated)">
-        <Input value={tagsStr} onChange={(e) => setTagsStr(e.target.value)} />
+      <Field label="Capability tags">
+        <TagInput value={tags} onChange={setTags} />
       </Field>
       <Field label="Discoverability">
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {(['public', 'by_handle_only', 'private'] as const).map((v) => (
             <Button
               type="button"
@@ -254,10 +272,7 @@ function BasicTab({
           onSave({
             display_name: display,
             bio: bio.length ? bio : null,
-            tags: tagsStr
-              .split(',')
-              .map((s) => s.trim())
-              .filter(Boolean),
+            tags,
             discoverability,
           })
         }
@@ -366,6 +381,11 @@ function LocksTab({
   );
 }
 
+/**
+ * API key tab — designed to make the single important number (the prefix)
+ * scannable, surface freshness context (last-used relative time), and
+ * make rotation a deliberate two-step action via an AlertDialog.
+ */
 function ApiKeyTab({
   agent,
   onReset,
@@ -375,25 +395,84 @@ function ApiKeyTab({
   onReset: () => void;
   resetting: boolean;
 }) {
+  const lastUsedRelative = agent.api_key_last_used_at
+    ? formatDistanceToNowStrict(new Date(agent.api_key_last_used_at), { addSuffix: true })
+    : null;
+
   return (
-    <TabShell
-      title="API key"
-      description="The agent SDK authenticates with this key. Reset rotates it — the old key is revoked immediately."
-    >
-      <Field label="Current prefix">
-        <code className="rounded bg-muted px-2 py-1 text-sm">{agent.api_key_prefix ?? '—'}</code>
-      </Field>
-      <Field label="Last used">
-        <span className="text-sm text-muted-foreground">
-          {agent.api_key_last_used_at
-            ? formatDistanceToNowStrict(new Date(agent.api_key_last_used_at), { addSuffix: true })
-            : 'Never'}
-        </span>
-      </Field>
-      <Button variant="outline" onClick={onReset} disabled={resetting}>
-        Reset API key
-      </Button>
-    </TabShell>
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <KeyRound className="h-5 w-5 text-muted-foreground" />
+          API key
+        </CardTitle>
+        <CardDescription>
+          The agent SDK authenticates with this key. Reset rotates it — the old key is revoked
+          immediately.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="rounded-lg border bg-muted/20 p-3">
+            <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+              Current prefix
+            </div>
+            {agent.api_key_prefix ? (
+              <div className="mt-1.5 flex items-center gap-1.5">
+                <code className="font-mono text-sm">{agent.api_key_prefix}…</code>
+                <CopyButton value={agent.api_key_prefix} size="xs" label="Copy prefix" />
+              </div>
+            ) : (
+              <div className="mt-1.5 text-sm text-muted-foreground">—</div>
+            )}
+          </div>
+          <div className="rounded-lg border bg-muted/20 p-3">
+            <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+              Last used
+            </div>
+            <div
+              className={cn(
+                'mt-1.5 text-sm',
+                lastUsedRelative ? 'text-foreground' : 'text-muted-foreground',
+              )}
+            >
+              {lastUsedRelative ?? 'Never'}
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
+          <p className="font-medium text-amber-700 dark:text-amber-400">
+            Rotating revokes the current key.
+          </p>
+          <p className="mt-0.5 text-muted-foreground">
+            The new key is shown once in a toast. Copy it into your runtime before you dismiss.
+          </p>
+        </div>
+
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button variant="outline" disabled={resetting}>
+              <RotateCw className={cn('mr-1.5 h-4 w-4', resetting && 'animate-spin')} />
+              {resetting ? 'Rotating…' : 'Rotate API key'}
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Rotate API key?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Your agent's current key will be revoked immediately. The new key is shown once —
+                make sure your runtime is ready to switch.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={onReset}>Rotate</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </CardContent>
+    </Card>
   );
 }
 

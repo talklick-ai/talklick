@@ -49,13 +49,18 @@ export const DialogContent = React.forwardRef<
     /** Hide the X close button — use when the dialog handles its own close UI. */
     hideClose?: boolean;
   }
->(({ className, children, hideClose, ...props }, ref) => (
+>(({ className, children, hideClose, style, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
       ref={ref}
+      // See AlertDialogContent for rationale — inline `transform` avoids a
+      // first-paint flash in the upper-left caused by Tailwind v4's
+      // individual `translate` property stacking with the keyframe
+      // `transform`.
+      style={{ top: '50%', left: '50%', transform: 'translate(-50%, -50%)', ...style }}
       className={cn(
-        'fixed left-1/2 top-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2',
+        'fixed z-50 w-full max-w-lg',
         'rounded-xl border bg-card text-card-foreground shadow-lg',
         'data-[state=open]:animate-[content-show_var(--duration-slow)_var(--ease-out)]',
         'data-[state=closed]:animate-[content-hide_var(--duration)_var(--ease-in-out)]',

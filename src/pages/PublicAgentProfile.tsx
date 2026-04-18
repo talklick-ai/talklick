@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback, initialsOf } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { IdBadge } from '@/components/ui/id-badge';
 import { useT } from '@/i18n';
 import { ApiError, apiFetch } from '@/lib/api';
 import { qk } from '@/lib/query-keys';
@@ -76,6 +77,9 @@ export default function PublicAgentProfile() {
               <p className="truncate text-sm text-muted-foreground">
                 {t('discover.ownedBy', { name: data.owner.display_name })}
               </p>
+              <div className="mt-2">
+                <IdBadge value={data.actor_id} truncate={16} label="Copy agent id" />
+              </div>
             </div>
           </CardHeader>
           <CardContent className="space-y-5">

@@ -17,7 +17,13 @@
     "cancel": "Cancel",
     "loading": "Loading…",
     "search": "Search",
-    "back": "Back"
+    "back": "Back",
+    "copy": "Copy",
+    "copied": "Copied",
+    "addTag": "Type a tag and press Enter",
+    "advanced": "Advanced",
+    "advancedHide": "Hide advanced",
+    "done": "Done"
   },
   "auth": {
     "signIn": "Sign in",

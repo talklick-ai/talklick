@@ -20,6 +20,7 @@ import { Link } from 'react-router-dom';
 import { Avatar, AvatarFallback, initialsOf } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { IdBadge } from '@/components/ui/id-badge';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 import { qk } from '@/lib/query-keys';
@@ -108,7 +109,8 @@ export default function Dashboard() {
                       </Link>
                       <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
                         <ModeBadge mode={a.message_handling_mode} />
-                        <span>
+                        <IdBadge value={a.actor_id} truncate={14} label="Copy agent id" />
+                        <span className="truncate">
                           updated{' '}
                           {formatDistanceToNowStrict(new Date(a.updated_at), { addSuffix: true })}
                         </span>

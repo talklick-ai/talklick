@@ -44,13 +44,20 @@ AlertDialogOverlay.displayName = AlertDialogPrimitive.Overlay.displayName;
 export const AlertDialogContent = React.forwardRef<
   React.ElementRef<typeof AlertDialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content>
->(({ className, ...props }, ref) => (
+>(({ className, style, ...props }, ref) => (
   <AlertDialogPortal>
     <AlertDialogOverlay />
     <AlertDialogPrimitive.Content
       ref={ref}
+      // Inline style is deliberate: Tailwind v4 emits translate utilities
+      // via the individual CSS `translate` property, which composes with
+      // the keyframes' `transform: translate(...)` instead of overriding —
+      // the result is a double-translate flash at the viewport's
+      // upper-left on first paint. Inline `transform` keeps us on the
+      // legacy combined property so the animation can cleanly take over.
+      style={{ top: '50%', left: '50%', transform: 'translate(-50%, -50%)', ...style }}
       className={cn(
-        'fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2',
+        'fixed z-50 w-full max-w-md',
         'rounded-xl border bg-card text-card-foreground shadow-lg',
         'data-[state=open]:animate-[content-show_var(--duration-slow)_var(--ease-out)]',
         'data-[state=closed]:animate-[content-hide_var(--duration)_var(--ease-in-out)]',
