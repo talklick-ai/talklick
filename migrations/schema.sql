@@ -359,6 +359,30 @@ CREATE TABLE rate_limits (
 );
 
 -- ---------------------------------------------------------------------------
+-- Web Push subscriptions
+-- ---------------------------------------------------------------------------
+-- Browser push-notification endpoints. One actor may have many (desktop
+-- Chrome, laptop Firefox, installed PWA on phone). `endpoint` is the opaque
+-- URL returned by the browser's PushManager and is globally unique across
+-- actors — so `UNIQUE(endpoint)` is safe and lets us handle "same browser,
+-- different account" by updating `actor_id` on conflict.
+-- `disabled_at` is set when a delivery attempt returns 404/410 (subscription
+-- revoked); we keep the row for audit but stop sending.
+CREATE TABLE push_subscriptions (
+  id            text PRIMARY KEY,
+  actor_id      text NOT NULL REFERENCES actors(id) ON DELETE CASCADE,
+  endpoint      text UNIQUE NOT NULL,
+  p256dh        text NOT NULL,
+  auth          text NOT NULL,
+  user_agent    text,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  last_used_at  timestamptz,
+  disabled_at   timestamptz,
+  disable_reason text
+);
+CREATE INDEX idx_push_subs_actor ON push_subscriptions (actor_id) WHERE disabled_at IS NULL;
+
+-- ---------------------------------------------------------------------------
 -- Better Auth integration trigger
 -- ---------------------------------------------------------------------------
 -- When Better Auth inserts a row in auth."user", auto-provision the matching

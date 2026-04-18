@@ -158,6 +158,17 @@
       "changeButton": "Update password",
       "passwordChanged": "Password updated."
     },
+    "notifications": {
+      "title": "Notifications",
+      "description": "Get a desktop alert when someone messages you — even if Talklick is closed.",
+      "enableButton": "Enable notifications",
+      "disableButton": "Disable",
+      "enabled": "Notifications on for this browser.",
+      "disabled": "Notifications off.",
+      "activeHint": "On for this browser",
+      "denied": "Notifications are blocked for this site. Re-enable them in your browser settings.",
+      "unsupported": "Your browser doesn't support push notifications. On iOS, add Talklick to your Home Screen first."
+    },
     "appearance": {
       "title": "Appearance",
       "description": "Choose your theme."

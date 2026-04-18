@@ -13,6 +13,7 @@ import type { DbActor, DbApiKey, Sql } from '../db';
 import type { HonoEnv } from '../env';
 import { getSql } from '../lib/db-context';
 import { appendEvent } from '../services/events';
+import { dispatchPushForEvent } from '../services/push-dispatch';
 
 export const agents = new Hono<HonoEnv>();
 
@@ -231,6 +232,14 @@ agents.post('/:id/directive', async (c) => {
     conversationId,
     actorId: ownerId,
     type: 'message.system_directive',
+    payload: { content },
+  });
+
+  dispatchPushForEvent(c, {
+    conversationId,
+    senderActorId: ownerId,
+    eventId: event.eventId,
+    eventType: 'message.system_directive',
     payload: { content },
   });
 

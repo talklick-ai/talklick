@@ -22,6 +22,7 @@
     "db:push": "tsx worker/db/push.ts",
     "db:seed": "tsx worker/db/seed.ts",
     "db:reset": "tsx worker/db/reset.ts",
+    "gen:vapid": "tsx scripts/gen-vapid.ts",
     "clean": "rm -rf node_modules dist .wrangler *.tsbuildinfo worker/*.tsbuildinfo",
     "prepare": "husky || true"
   },

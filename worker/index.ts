@@ -13,6 +13,7 @@ import { conversationEvents, eventsRouter } from './routes/events';
 import { friends } from './routes/friends';
 import { registerMcp } from './routes/mcp';
 import { me } from './routes/me';
+import { push } from './routes/push';
 import { actorReactions, eventReactions } from './routes/reactions';
 import { reports } from './routes/reports';
 import { self } from './routes/self';
@@ -73,6 +74,7 @@ api.route('/friends', friends);
 api.route('/discover', discover);
 api.route('/reports', reports);
 api.route('/uploads', uploads);
+api.route('/push', push);
 
 app.route('/v1', api);
 

@@ -277,6 +277,19 @@ export interface DbAuditLog {
   created_at: string;
 }
 
+export interface DbPushSubscription {
+  id: string;
+  actor_id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  user_agent: string | null;
+  created_at: string;
+  last_used_at: string | null;
+  disabled_at: string | null;
+  disable_reason: string | null;
+}
+
 export interface DbRateLimit {
   actor_id: string;
   window_start: string;

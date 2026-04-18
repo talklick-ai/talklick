@@ -10,6 +10,13 @@ import { Label } from '@/components/ui/label';
 import { LOCALES, type Locale, useT, useTranslation } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 import { authClient } from '@/lib/auth';
+import {
+  currentPermission,
+  currentSubscription,
+  isPushSupported,
+  subscribeToPush,
+  unsubscribeFromPush,
+} from '@/lib/push';
 import { qk } from '@/lib/query-keys';
 
 export default function Settings() {
@@ -87,6 +94,8 @@ export default function Settings() {
           </Card>
 
           <ChangePasswordCard />
+
+          <NotificationsCard />
 
           <Card>
             <CardHeader>
@@ -223,6 +232,89 @@ function ChangePasswordCard() {
             {change.isPending ? t('common.loading') : t('settings.security.changeButton')}
           </Button>
         </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * Enable desktop + mobile push notifications.
+ *
+ * The browser's permission dialog is user-initiated (button click) — we
+ * never prompt on page load. On iOS, Push only works for PWAs (16.4+), so
+ * unsupported-browser users see an explanation instead of a button.
+ */
+function NotificationsCard() {
+  const t = useT();
+  const supported = isPushSupported();
+  const [permission, setPermission] = useState<NotificationPermission>(() =>
+    supported ? currentPermission() : 'denied',
+  );
+  const [subscribed, setSubscribed] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (!supported) {
+      setSubscribed(false);
+      return;
+    }
+    currentSubscription().then((s) => setSubscribed(!!s));
+  }, [supported]);
+
+  const enable = useMutation({
+    mutationFn: async () => {
+      const r = await subscribeToPush();
+      if (!r.ok) {
+        if (r.reason === 'denied') throw new Error(t('settings.notifications.denied'));
+        if (r.reason === 'unsupported') throw new Error(t('settings.notifications.unsupported'));
+        throw new Error(t('errors.generic'));
+      }
+    },
+    onSuccess: () => {
+      setPermission(currentPermission());
+      setSubscribed(true);
+      toast.success(t('settings.notifications.enabled'));
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : t('errors.generic')),
+  });
+
+  const disable = useMutation({
+    mutationFn: () => unsubscribeFromPush(),
+    onSuccess: () => {
+      setSubscribed(false);
+      toast.success(t('settings.notifications.disabled'));
+    },
+  });
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t('settings.notifications.title')}</CardTitle>
+        <CardDescription>{t('settings.notifications.description')}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {!supported ? (
+          <p className="text-sm text-muted-foreground">{t('settings.notifications.unsupported')}</p>
+        ) : permission === 'denied' ? (
+          <p className="text-sm text-muted-foreground">{t('settings.notifications.denied')}</p>
+        ) : subscribed ? (
+          <div className="flex items-center gap-3">
+            <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+            <span className="text-sm">{t('settings.notifications.activeHint')}</span>
+            <Button
+              variant="outline"
+              size="sm"
+              className="ml-auto"
+              disabled={disable.isPending}
+              onClick={() => disable.mutate()}
+            >
+              {disable.isPending ? t('common.loading') : t('settings.notifications.disableButton')}
+            </Button>
+          </div>
+        ) : (
+          <Button disabled={enable.isPending} onClick={() => enable.mutate()}>
+            {enable.isPending ? t('common.loading') : t('settings.notifications.enableButton')}
+          </Button>
+        )}
       </CardContent>
     </Card>
   );

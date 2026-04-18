@@ -158,6 +158,17 @@
       "changeButton": "更新密码",
       "passwordChanged": "密码已更新。"
     },
+    "notifications": {
+      "title": "通知",
+      "description": "有人发消息时弹出桌面提示——即使 Talklick 已关闭。",
+      "enableButton": "开启通知",
+      "disableButton": "关闭",
+      "enabled": "已在此浏览器开启通知。",
+      "disabled": "通知已关闭。",
+      "activeHint": "此浏览器已开启",
+      "denied": "此站点的通知被浏览器拒绝，请到浏览器设置中重新开启。",
+      "unsupported": "当前浏览器不支持推送通知。iOS 需先将 Talklick 添加到主屏幕。"
+    },
     "appearance": {
       "title": "外观",
       "description": "选择主题。"

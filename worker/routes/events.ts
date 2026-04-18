@@ -11,6 +11,7 @@ import type { DbActor, DbEvent } from '../db';
 import type { HonoEnv } from '../env';
 import { getSql } from '../lib/db-context';
 import { appendEvent, listEvents, requireActiveMember } from '../services/events';
+import { dispatchPushForEvent } from '../services/push-dispatch';
 
 export const conversationEvents = new Hono<HonoEnv>();
 
@@ -94,6 +95,14 @@ conversationEvents.post('/:id/messages', async (c) => {
     payload: input.payload,
     inReplyToEventId: input.in_reply_to_event_id ?? null,
     clientId: input.client_id ?? null,
+  });
+
+  dispatchPushForEvent(c, {
+    conversationId: id,
+    senderActorId: actorId,
+    eventId: result.eventId,
+    eventType: input.type,
+    payload: input.payload,
   });
 
   return c.json(

@@ -1,7 +1,7 @@
 #!/usr/bin/env tsx
 /**
- * Mirror secrets from the monorepo's root `.env.local` into `apps/app/.dev.vars`
- * so Wrangler's dev server can bind them as Worker env vars. Runs before
+ * Mirror secrets from the repo root `.env.local` into `.dev.vars` so
+ * Wrangler's dev server can bind them as Worker env vars. Runs before
  * `vite dev` — keeps a single source of truth.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT_ENV = resolve(HERE, '../../../.env.local');
+const ROOT_ENV = resolve(HERE, '../.env.local');
 const DEV_VARS = resolve(HERE, '../.dev.vars');
 
 const REQUIRED = [
@@ -27,6 +27,9 @@ const OPTIONAL = [
   'GITHUB_CLIENT_ID',
   'GITHUB_CLIENT_SECRET',
   'UPLOADS_PUBLIC_BASE_URL',
+  'VAPID_PUBLIC_KEY',
+  'VAPID_PRIVATE_KEY',
+  'VAPID_SUBJECT',
 ] as const;
 
 const env = Object.fromEntries(
@@ -48,4 +51,4 @@ if (missing.length) {
 
 const keys = [...REQUIRED, ...OPTIONAL.filter((k) => env[k])];
 writeFileSync(DEV_VARS, `${keys.map((k) => `${k}=${env[k]}`).join('\n')}\n`);
-console.info(`[sync-dev-vars] Wrote ${keys.length} vars → apps/app/.dev.vars`);
+console.info(`[sync-dev-vars] Wrote ${keys.length} vars → .dev.vars`);

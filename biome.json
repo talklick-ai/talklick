@@ -96,7 +96,7 @@
       }
     },
     {
-      "includes": ["shared/log.ts"],
+      "includes": ["shared/log.ts", "scripts/**"],
       "linter": {
         "rules": {
           "suspicious": {

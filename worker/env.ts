@@ -30,6 +30,20 @@ export interface Env {
    */
   UPLOADS_PUBLIC_BASE_URL?: string;
 
+  /**
+   * VAPID (RFC 8292) keys for Web Push. Both are base64url-encoded ECDSA
+   * P-256 keys; the public key also reaches the browser via /v1/push/
+   * public-key so the client can subscribe. `VAPID_SUBJECT` is an
+   * identifier the push service can use to contact us if we misbehave
+   * (e.g. `mailto:admin@talklick.com`).
+   *
+   * Optional — push-notification endpoints refuse with a clean 500 until
+   * all three are set. Generate a keypair with `pnpm gen:vapid`.
+   */
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
+
   // Bindings
   /** Static SPA assets (Vite build output). */
   ASSETS: Fetcher;
