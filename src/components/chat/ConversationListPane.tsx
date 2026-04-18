@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { formatDistanceToNowStrict } from 'date-fns';
 import {
   Ban,
@@ -40,6 +40,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
+import { useOptimisticMutation } from '@/lib/optimistic';
 import { usePerspective } from '@/lib/perspective';
 import { qk } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
@@ -79,7 +80,6 @@ interface ConversationListItem {
 
 export function ConversationListPane() {
   const t = useT();
-  const qc = useQueryClient();
   const navigate = useNavigate();
   const { actingAs } = usePerspective();
   const { conversationId } = useParams<{ conversationId?: string }>();
@@ -96,30 +96,57 @@ export function ConversationListPane() {
   // this controlled id (null = closed, conv_id = that conversation's confirm
   // dialog is open). Sibling-of-menu rendering keeps Radix's focus trap happy.
   const [dissolveTargetId, setDissolveTargetId] = useState<string | null>(null);
-  const invalidate = () => qc.invalidateQueries({ queryKey: listKey });
 
-  const patchSettings = useMutation({
-    mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) =>
+  // Pin / mute / nickname / remark — flip the list row locally so the menu
+  // click feels instant. The variables carry the target conversation id +
+  // body diff; the updater merges that diff into the matching row.
+  const patchSettings = useOptimisticMutation<
+    unknown,
+    { id: string; body: Record<string, unknown> },
+    { conversations: ConversationListItem[] }
+  >({
+    mutationFn: ({ id, body }) =>
       apiFetch(`/v1/conversations/${id}/my-settings`, {
         method: 'PATCH',
         body: JSON.stringify(body),
       }),
-    onSuccess: invalidate,
+    queryKey: listKey,
+    update: (prev, { id, body }) =>
+      prev && {
+        ...prev,
+        conversations: prev.conversations.map((c) =>
+          c.id === id ? applySettingsDiff(c, body) : c,
+        ),
+      },
   });
 
-  const hide = useMutation({
-    mutationFn: (id: string) => apiFetch(`/v1/conversations/${id}`, { method: 'DELETE' }),
-    onSuccess: (_, id) => {
-      invalidate();
+  // "Delete chat" — drop the row immediately, then confirm server-side.
+  // If the user was viewing that conversation, navigate away so they don't
+  // stare at a ghost pane while the request is in flight.
+  const hide = useOptimisticMutation<unknown, string, { conversations: ConversationListItem[] }>({
+    mutationFn: (id) => apiFetch(`/v1/conversations/${id}`, { method: 'DELETE' }),
+    queryKey: listKey,
+    update: (prev, id) =>
+      prev && { ...prev, conversations: prev.conversations.filter((c) => c.id !== id) },
+    onSuccess: (_data, id) => {
       if (id === conversationId) navigate(linkBase);
     },
   });
 
-  const dissolve = useMutation({
-    mutationFn: (id: string) =>
+  // Dissolve group — same UX as delete-from-list: row vanishes instantly,
+  // navigation follows. Server handles the cascade (410 GONE on all writes
+  // from other members; their lists drop on next refetch).
+  const dissolve = useOptimisticMutation<
+    unknown,
+    string,
+    { conversations: ConversationListItem[] }
+  >({
+    mutationFn: (id) =>
       apiFetch(`/v1/conversations/${id}/dissolve`, { method: 'POST', body: JSON.stringify({}) }),
-    onSuccess: (_, id) => {
-      invalidate();
+    queryKey: listKey,
+    update: (prev, id) =>
+      prev && { ...prev, conversations: prev.conversations.filter((c) => c.id !== id) },
+    onSuccess: (_data, id) => {
       setDissolveTargetId(null);
       if (id === conversationId) navigate(linkBase);
     },
@@ -374,4 +401,20 @@ function ConversationAvatar({ conv }: { conv: ConversationListItem }) {
       <AvatarFallback seed={conv.id}>{initialOf(conv.title)}</AvatarFallback>
     </Avatar>
   );
+}
+
+/** Merge a PATCH /my-settings body diff into the cached list row. We only
+ *  mirror fields the list actually renders (pinned + muted_until); other
+ *  settings like `remark` and `group_nickname` affect the detail view only
+ *  and ride the `onSettled` revalidation without an optimistic hop. */
+function applySettingsDiff(
+  row: ConversationListItem,
+  body: Record<string, unknown>,
+): ConversationListItem {
+  const next: ConversationListItem = { ...row };
+  if (typeof body.pinned === 'boolean') next.pinned = body.pinned;
+  if ('muted_until' in body) {
+    next.muted_until = (body.muted_until as string | null) ?? null;
+  }
+  return next;
 }

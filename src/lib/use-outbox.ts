@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useSyncExternalStore } from 'react';
-import { drain, type OutboxItem, read, subscribe } from './outbox';
+import { apiFetch } from './api';
+import { drain, type OutboxItem, read, registerAfterSendHook, subscribe } from './outbox';
 import { qk } from './query-keys';
 
 const EMPTY: OutboxItem[] = [];
@@ -56,35 +57,29 @@ export function OutboxDriver(): null {
       if (navigator.onLine) void drain();
     }, 30_000);
 
-    // Invalidate React Query caches for *drained* conversations — the set
-    // of conversation ids present in the previous snapshot but gone from
-    // the current one. This is how the pending bubble yields to the real
-    // event without waiting for the next WS tick.
-    let prevClientIds = new Set(snapshot.map((i) => i.client_id));
-    let prevConvByClient = new Map(snapshot.map((i) => [i.client_id, i.conversation_id]));
-    const unsubscribe = subscribe((items) => {
-      const currentClientIds = new Set(items.map((i) => i.client_id));
-      const drainedConvs = new Set<string>();
-      for (const id of prevClientIds) {
-        if (!currentClientIds.has(id)) {
-          const convId = prevConvByClient.get(id);
-          if (convId) drainedConvs.add(convId);
-        }
-      }
-      if (drainedConvs.size > 0) {
-        for (const convId of drainedConvs) {
-          qc.invalidateQueries({ queryKey: qk.events.list(convId) });
-        }
-        qc.invalidateQueries({ queryKey: qk.conversations.list(null) });
-      }
-      prevClientIds = currentClientIds;
-      prevConvByClient = new Map(items.map((i) => [i.client_id, i.conversation_id]));
+    // Close the "gap frame" between pending removal and real event arrival.
+    // The drainer calls this hook AFTER the server accepts the message but
+    // BEFORE it removes the item from the outbox. We synchronously refetch
+    // the events page; `ConversationView`'s pending-filter dedupes by
+    // `client_id` so the moment the real event lands in cache the pending
+    // bubble filters out in the same React commit — no visible flicker.
+    registerAfterSendHook(async (conversationId) => {
+      // `actingAs` is always null here — outbox items only come from the
+      // Composer, which is disabled in secondary perspective.
+      await qc.fetchQuery({
+        queryKey: qk.events.list(conversationId),
+        queryFn: () => apiFetch(`/v1/conversations/${conversationId}/events?limit=50`),
+        staleTime: 0,
+      });
+      // Also nudge the conversation list so the row's last-event timestamp
+      // and preview stay in sync. Non-blocking background refresh.
+      void qc.invalidateQueries({ queryKey: qk.conversations.list(null) });
     });
 
     return () => {
       window.removeEventListener('online', onOnline);
       window.clearInterval(timer);
-      unsubscribe();
+      registerAfterSendHook(null);
     };
   }, [qc]);
 

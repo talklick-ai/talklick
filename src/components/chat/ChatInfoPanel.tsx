@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { Ban, Bell, BellOff, Eraser, Pin, Plus, Search, X } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -16,8 +16,21 @@ import {
 import { Avatar, AvatarFallback, AvatarImage, initialOf } from '@/components/ui/avatar';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
+import { useOptimisticMutation } from '@/lib/optimistic';
 import { qk } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
+
+/** Minimal shape of the `/v1/conversations/:id` detail cache we touch. */
+interface DetailCache {
+  my_settings: {
+    muted_until: string | null;
+    pinned: boolean;
+    last_read_event_seq: number | null;
+  };
+}
+
+/** Minimal shape of the events-list cache we clear locally. */
+type EventsCache = { events: unknown[] };
 
 /**
  * Right-edge conversation info panel — WeChat desktop style. Absolute
@@ -74,41 +87,60 @@ export function ChatInfoPanel({
   const activeMembers = members.filter((m) => m.left_at === null);
   const muted = !!mutedUntil && new Date(mutedUntil) > new Date();
 
-  const invalidate = () => {
-    qc.invalidateQueries({ queryKey: ['conversations'] });
-    qc.invalidateQueries({ queryKey: qk.conversations.detail(null, conversationId) });
-  };
-
-  const patchSettings = useMutation({
-    mutationFn: (body: Record<string, unknown>) =>
+  // Toggles (mute / pin) are bound directly to the detail cache so the
+  // switch visibly flips the instant the user clicks. `actingAs=null`
+  // in the key is intentional — ChatInfoPanel only renders in primary
+  // perspective; secondary writes are blocked by the server middleware
+  // anyway.
+  const patchSettings = useOptimisticMutation<unknown, Record<string, unknown>, DetailCache>({
+    mutationFn: (body) =>
       apiFetch(`/v1/conversations/${conversationId}/my-settings`, {
         method: 'PATCH',
         body: JSON.stringify(body),
       }),
-    onSuccess: invalidate,
+    queryKey: qk.conversations.detail(null, conversationId),
+    update: (prev, body) =>
+      prev && { ...prev, my_settings: mergeMySettings(prev.my_settings, body) },
+    // Also invalidate the list key so the row's pinned/muted pill stays
+    // in sync — a small extra call but the list query is cheap.
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.conversations.list(null) });
+    },
   });
 
-  const clearHistory = useMutation({
+  // Clear chat history — drop the events cache immediately. Server
+  // response is a no-op on the authoritative side (it just inserts a
+  // `history.cleared` event only visible to us).
+  const clearHistory = useOptimisticMutation<unknown, void, EventsCache>({
     mutationFn: () =>
       apiFetch(`/v1/conversations/${conversationId}/clear`, {
         method: 'POST',
         body: JSON.stringify({}),
       }),
+    queryKey: qk.events.list(conversationId),
+    update: () => ({ events: [] }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: qk.events.list(conversationId) });
       setClearConfirm(false);
       toast.success(t('chat.info.cleared'));
     },
   });
 
-  const dissolve = useMutation({
+  // Dissolve — drop from both the detail cache (for the immediate view)
+  // and the conversation list (so the row disappears). Navigate away
+  // before the modal can re-open.
+  const dissolve = useOptimisticMutation<unknown, void, { conversations: Array<{ id: string }> }>({
     mutationFn: () =>
       apiFetch(`/v1/conversations/${conversationId}/dissolve`, {
         method: 'POST',
         body: JSON.stringify({}),
       }),
+    queryKey: qk.conversations.list(null),
+    update: (prev) =>
+      prev && {
+        ...prev,
+        conversations: prev.conversations.filter((c) => c.id !== conversationId),
+      },
     onSuccess: () => {
-      invalidate();
       setDissolveConfirm(false);
       navigate('/chat');
     },
@@ -352,4 +384,17 @@ function PanelToggle({
       </span>
     </button>
   );
+}
+
+/** Apply a PATCH /my-settings body diff to the cached `my_settings`. Only
+ *  pin/mute matter for the toggle UX; other fields ride the background
+ *  refetch. */
+function mergeMySettings(
+  prev: DetailCache['my_settings'],
+  body: Record<string, unknown>,
+): DetailCache['my_settings'] {
+  const next: DetailCache['my_settings'] = { ...prev };
+  if (typeof body.pinned === 'boolean') next.pinned = body.pinned;
+  if ('muted_until' in body) next.muted_until = (body.muted_until as string | null) ?? null;
+  return next;
 }

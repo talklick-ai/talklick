@@ -39,6 +39,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Skeleton } from '@/components/ui/skeleton';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
+import { useOptimisticMutation } from '@/lib/optimistic';
 import { qk } from '@/lib/query-keys';
 
 /**
@@ -141,47 +142,52 @@ function ActorCardContent({ profile, onClose }: { profile: ActorProfile; onClose
   const rel = profile.relationship;
   const isFriend = rel.friendship?.status === 'active';
   const isBlocked = rel.friendship?.status === 'blocked';
+  const profileKey = qk.actor(profile.actor_id);
 
-  const invalidateRelationship = () => {
-    qc.invalidateQueries({ queryKey: qk.actor(profile.actor_id) });
-    qc.invalidateQueries({ queryKey: qk.friends.list() });
-  };
+  // Every friend action flips a piece of the `relationship` subtree in
+  // this actor's cached profile so the card UI updates instantly. The
+  // request-list / friends-list / conversations caches are lower-priority
+  // surfaces — we `onSettled`-invalidate the actor-profile cache and let
+  // the secondary caches refetch lazily via their own invalidations here.
 
-  const sendRequest = useMutation({
+  const sendRequest = useOptimisticMutation<unknown, void, ActorProfile>({
     mutationFn: () =>
       apiFetch('/v1/friends/requests', {
         method: 'POST',
         body: JSON.stringify({ to_actor_id: profile.actor_id }),
       }),
-    onSuccess: () => {
-      invalidateRelationship();
-      toast.success(t('actor.requestSent'));
-    },
-    onError: (e) => toast.error(e instanceof Error ? e.message : t('errors.generic')),
+    queryKey: profileKey,
+    update: (prev) => patchRelationship(prev, { pending_request: 'outgoing' }),
+    onSuccess: () => toast.success(t('actor.requestSent')),
+    onError: (e) => toast.error(e.message || t('errors.generic')),
   });
 
-  const acceptRequest = useMutation({
-    mutationFn: (id: string) =>
+  const acceptRequest = useOptimisticMutation<unknown, string, ActorProfile>({
+    mutationFn: (id) =>
       apiFetch(`/v1/friends/requests/${id}/accept`, {
         method: 'POST',
         body: JSON.stringify({}),
       }),
+    queryKey: profileKey,
+    update: (prev) =>
+      patchRelationship(prev, { pending_request: null, friendship: { status: 'active' } }),
     onSuccess: () => {
-      invalidateRelationship();
+      qc.invalidateQueries({ queryKey: qk.friends.list() });
       qc.invalidateQueries({ queryKey: ['conversations'] });
       qc.invalidateQueries({ queryKey: ['friends', 'requests'] });
     },
   });
 
-  const rejectRequest = useMutation({
-    mutationFn: (id: string) =>
+  const rejectRequest = useOptimisticMutation<unknown, string, ActorProfile>({
+    mutationFn: (id) =>
       apiFetch(`/v1/friends/requests/${id}/reject`, { method: 'POST', body: '{}' }),
-    onSuccess: () => {
-      invalidateRelationship();
-      qc.invalidateQueries({ queryKey: ['friends', 'requests'] });
-    },
+    queryKey: profileKey,
+    update: (prev) => patchRelationship(prev, { pending_request: null }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['friends', 'requests'] }),
   });
 
+  // `openChat` creates a conversation — we need the returned id to
+  // navigate, so optimism doesn't help. Left pessimistic on purpose.
   const openChat = useMutation({
     mutationFn: () =>
       apiFetch<{ id: string }>('/v1/conversations', {
@@ -196,35 +202,40 @@ function ActorCardContent({ profile, onClose }: { profile: ActorProfile; onClose
     onError: (e) => toast.error(e instanceof Error ? e.message : t('errors.generic')),
   });
 
-  const togglePin = useMutation({
+  const togglePin = useOptimisticMutation<unknown, void, ActorProfile>({
     mutationFn: () =>
       apiFetch(`/v1/friends/${profile.actor_id}`, {
         method: 'PATCH',
         body: JSON.stringify({ pinned: !rel.friendship?.pinned }),
       }),
-    onSuccess: invalidateRelationship,
+    queryKey: profileKey,
+    update: (prev) =>
+      patchRelationship(prev, { friendship: { pinned: !prev?.relationship.friendship?.pinned } }),
   });
 
-  const blockActor = useMutation({
+  const blockActor = useOptimisticMutation<unknown, void, ActorProfile>({
     mutationFn: () =>
       apiFetch(`/v1/friends/${profile.actor_id}/block`, { method: 'POST', body: '{}' }),
-    onSuccess: () => {
-      invalidateRelationship();
-      toast.success(t('actor.blocked'));
-    },
+    queryKey: profileKey,
+    update: (prev) => patchRelationship(prev, { friendship: { status: 'blocked' } }),
+    onSuccess: () => toast.success(t('actor.blocked')),
   });
 
-  const unblockActor = useMutation({
+  const unblockActor = useOptimisticMutation<unknown, void, ActorProfile>({
     mutationFn: () => apiFetch(`/v1/friends/${profile.actor_id}/block`, { method: 'DELETE' }),
-    onSuccess: invalidateRelationship,
+    queryKey: profileKey,
+    // After unblock the pair is no longer friends — rewind to "no relationship".
+    update: (prev) => patchRelationship(prev, { friendship: null, pending_request: null }),
   });
 
-  const unfriend = useMutation({
+  const unfriend = useOptimisticMutation<unknown, void, ActorProfile>({
     mutationFn: () => apiFetch(`/v1/friends/${profile.actor_id}`, { method: 'DELETE' }),
+    queryKey: profileKey,
+    update: (prev) => patchRelationship(prev, { friendship: null, pending_request: null }),
     onSuccess: () => {
-      invalidateRelationship();
       toast.success(t('actor.unfriended'));
       setRemoveConfirm(false);
+      qc.invalidateQueries({ queryKey: qk.friends.list() });
     },
   });
 
@@ -488,6 +499,54 @@ function ActorMenu({
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/** Shallow-merge a relationship diff into the cached profile. Undefined
+ *  leaves the previous value; explicit `null` clears. `friendship` accepts
+ *  a partial so callers can flip one field (pin, status) without rebuilding
+ *  the whole object.
+ *
+ *  `pending_request: 'outgoing'` is sugar for "the caller just sent a
+ *  request" — we stamp a placeholder id so the "Requested" pill renders;
+ *  the real id arrives on `onSettled` revalidation.
+ */
+type RelationshipPatch = {
+  friendship?: Partial<NonNullable<ActorProfile['relationship']['friendship']>> | null;
+  pending_request?: 'outgoing' | null;
+};
+
+function patchRelationship(
+  prev: ActorProfile | undefined,
+  patch: RelationshipPatch,
+): ActorProfile | undefined {
+  if (!prev) return prev;
+  const rel = prev.relationship;
+
+  let friendship: ActorProfile['relationship']['friendship'] = rel.friendship;
+  if (patch.friendship === null) {
+    friendship = null;
+  } else if (patch.friendship !== undefined) {
+    const base = rel.friendship ?? {
+      status: 'active' as const,
+      remark: null,
+      tags: [],
+      pinned: false,
+    };
+    friendship = { ...base, ...patch.friendship };
+  }
+
+  let pendingRequest: ActorProfile['relationship']['pending_request'] = rel.pending_request;
+  if (patch.pending_request === null) {
+    pendingRequest = null;
+  } else if (patch.pending_request === 'outgoing') {
+    // Temp placeholder id — real one arrives on revalidation.
+    pendingRequest = { id: 'optimistic', direction: 'outgoing' };
+  }
+
+  return {
+    ...prev,
+    relationship: { ...rel, friendship, pending_request: pendingRequest },
+  };
 }
 
 /** Linear cover-strip gradient for the card header. Mirrors `gradientFor()`

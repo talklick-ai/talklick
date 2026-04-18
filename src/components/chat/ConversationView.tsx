@@ -44,6 +44,20 @@ interface ConversationListCache {
   conversations: Array<{ id: string; unread_count: number }>;
 }
 
+/** Skip rendering events that have no meaningful content to show — e.g. a
+ *  `message.text` whose `payload.content` is an empty string and that's
+ *  *not* marked withdrawn (withdrawn events still render as a system pill
+ *  via `MessageBubble`'s early return). Ghost-empty text events surface
+ *  as a bare purple bubble with just a timestamp — this guard kills them. */
+function isRenderableEvent(event: Event): boolean {
+  if (event.withdrawn_at) return true;
+  if (event.type === 'message.text') {
+    const content = (event.payload as { content?: unknown } | null)?.content;
+    return typeof content === 'string' && content.trim().length > 0;
+  }
+  return true;
+}
+
 export function ConversationView({ conversationId }: { conversationId: string }) {
   const t = useT();
   const qc = useQueryClient();
@@ -89,7 +103,14 @@ export function ConversationView({ conversationId }: { conversationId: string })
   };
 
   const events = eventData?.events ?? [];
-  const sortedEvents = [...events].sort((a, b) => a.event_seq - b.event_seq);
+  // Defensive filter: a `message.text` event with no content and no
+  // `withdrawn_at` is a ghost — we've seen it happen around streaming +
+  // client-side retries, and rendering it surfaces as an empty purple
+  // bubble with just a timestamp. Withdrawn messages keep passing through
+  // because `MessageBubble` has its own "XYZ withdrew a message" pill.
+  const sortedEvents = [...events]
+    .filter(isRenderableEvent)
+    .sort((a, b) => a.event_seq - b.event_seq);
   const pending = pendingItems.filter((p) => !events.some((e) => e.client_id === p.client_id));
 
   const myMembership = detail?.members.find((m) => m.actor_id === myActorId && m.left_at === null);

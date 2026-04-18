@@ -35,6 +35,17 @@ export interface OutboxItem {
 
 type Listener = (items: OutboxItem[]) => void;
 
+/** After-send hook: called once per successfully delivered message, *before*
+ *  the item is removed from the outbox. Its job is to seed the events-query
+ *  cache with the fresh page from the server so there's no visual gap
+ *  between "pending bubble removed" and "real bubble appears". Only one
+ *  hook at a time — `OutboxDriver` at the app root registers it. */
+type AfterSendHook = (conversationId: string) => Promise<void>;
+let afterSendHook: AfterSendHook | null = null;
+export function registerAfterSendHook(fn: AfterSendHook | null): void {
+  afterSendHook = fn;
+}
+
 let cache: OutboxItem[] | null = null;
 let loadPromise: Promise<OutboxItem[]> | null = null;
 const listeners = new Set<Listener>();
@@ -119,6 +130,20 @@ export async function drain(): Promise<void> {
             client_id: item.client_id,
           }),
         });
+        // Hand off to the app-level driver first so it can pull the real
+        // event into the events cache; only THEN drop the pending item.
+        // The effect is seamless: the PendingMessageBubble filter already
+        // dedupes by `client_id`, so the moment the real event lands the
+        // pending one is hidden in the same React commit — no "gap
+        // frame" where the bubble disappears and then reappears.
+        if (afterSendHook) {
+          try {
+            await afterSendHook(item.conversation_id);
+          } catch {
+            // Never let a hook failure block draining the outbox —
+            // the message did send, so the item must be removed.
+          }
+        }
         await removeByClientId(item.client_id);
         items = await load();
       } catch (err) {

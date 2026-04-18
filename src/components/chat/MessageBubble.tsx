@@ -1,6 +1,5 @@
 import type { Event, ReactionType } from '@shared';
 import { MESSAGE_WITHDRAW_WINDOW_SEC } from '@shared';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { format, isToday } from 'date-fns';
 import { MoreHorizontal, ThumbsDown, ThumbsUp, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -16,9 +15,13 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
+import { useOptimisticMutation } from '@/lib/optimistic';
 import { usePerspective } from '@/lib/perspective';
 import { qk } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
+
+/** Event-list cache shape. Kept narrow — we only write the fields we touch. */
+type EventsCache = { events: Event[] };
 
 interface Props {
   event: Event;
@@ -27,26 +30,31 @@ interface Props {
 
 export function MessageBubble({ event, isMine = false }: Props) {
   const t = useT();
-  const qc = useQueryClient();
   const { actingAs } = usePerspective();
   const ageSec = (Date.now() - new Date(event.created_at).getTime()) / 1000;
   const canWithdraw = isMine && !event.withdrawn_at && ageSec <= MESSAGE_WITHDRAW_WINDOW_SEC;
 
-  const invalidateEvents = () =>
-    qc.invalidateQueries({ queryKey: qk.events.list(event.conversation_id) });
-
-  const react = useMutation({
-    mutationFn: (type: ReactionType) =>
+  // Reactions: flip the bubble's like/dislike count on click. The server
+  // may normalise (e.g. toggling off an existing reaction), so onSettled
+  // invalidates to sync with authoritative counts. In the happy path the
+  // user sees the bump instantly and the revalidation is a no-op.
+  const react = useOptimisticMutation<unknown, ReactionType, EventsCache>({
+    mutationFn: (type) =>
       apiFetch(`/v1/events/${event.id}/reactions`, {
         method: 'POST',
         body: JSON.stringify({ type }),
       }),
-    onSuccess: invalidateEvents,
+    queryKey: qk.events.list(event.conversation_id),
+    update: (prev, type) => bumpReactionLocally(prev, event.id, type, 1),
   });
 
-  const withdraw = useMutation({
+  // Withdraw: flips `withdrawn_at` locally so MessageBubble's early-return
+  // "X withdrew a message" pill renders the moment the user clicks. The
+  // server-side invalidate just confirms.
+  const withdraw = useOptimisticMutation<unknown, void, EventsCache>({
     mutationFn: () => apiFetch(`/v1/events/${event.id}`, { method: 'DELETE' }),
-    onSuccess: invalidateEvents,
+    queryKey: qk.events.list(event.conversation_id),
+    update: (prev) => markWithdrawnLocally(prev, event.id),
   });
 
   if (event.withdrawn_at) {
@@ -213,6 +221,45 @@ function ReactionsStrip({ event }: { event: Event }) {
 function formatTimeShort(iso: string): string {
   const d = new Date(iso);
   return isToday(d) ? format(d, 'HH:mm') : format(d, 'MMM d, HH:mm');
+}
+
+/** Cache updater: increment `reaction_counts[type]` on the matching event.
+ *  We don't know if the same user was already reacting (server would
+ *  toggle in that case), so the count is a best-effort optimistic bump
+ *  — `onSettled` revalidates to correct any drift. */
+function bumpReactionLocally(
+  prev: EventsCache | undefined,
+  eventId: string,
+  type: ReactionType,
+  delta: number,
+): EventsCache | undefined {
+  if (!prev) return prev;
+  return {
+    ...prev,
+    events: prev.events.map((e) => {
+      if (e.id !== eventId) return e;
+      const counts = e.reaction_counts ?? { like: 0, dislike: 0 };
+      return {
+        ...e,
+        reaction_counts: { ...counts, [type]: Math.max(0, counts[type] + delta) },
+      };
+    }),
+  };
+}
+
+/** Cache updater: stamp `withdrawn_at` on the matching event so the
+ *  "X withdrew a message" pill renders immediately. */
+function markWithdrawnLocally(
+  prev: EventsCache | undefined,
+  eventId: string,
+): EventsCache | undefined {
+  if (!prev) return prev;
+  return {
+    ...prev,
+    events: prev.events.map((e) =>
+      e.id === eventId ? { ...e, withdrawn_at: new Date().toISOString() } : e,
+    ),
+  };
 }
 
 function renderContent(event: Event): ReactNode {
