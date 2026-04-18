@@ -26,6 +26,7 @@ const OPTIONAL = [
   'GOOGLE_CLIENT_SECRET',
   'GITHUB_CLIENT_ID',
   'GITHUB_CLIENT_SECRET',
+  'UPLOADS_PUBLIC_BASE_URL',
 ] as const;
 
 const env = Object.fromEntries(

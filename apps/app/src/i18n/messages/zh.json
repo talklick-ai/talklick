@@ -36,11 +36,30 @@
     "continueWithGoogle": "使用 Google 继续",
     "continueWithGitHub": "使用 GitHub 继续",
     "noAccount": "还没有账号？",
-    "haveAccount": "已有账号？"
+    "haveAccount": "已有账号？",
+    "forgotPassword": "忘记密码？",
+    "forgot": {
+      "title": "重置密码",
+      "subtitle": "我们会给你发一封包含重置链接的邮件。",
+      "submit": "发送重置链接",
+      "checkEmail": "请查收邮箱",
+      "sentMessage": "如果 {email} 存在账号，重置链接已发送。链接 1 小时内有效。"
+    },
+    "reset": {
+      "title": "设置新密码",
+      "subtitle": "选一个你没用过的。",
+      "newPassword": "新密码",
+      "confirmPassword": "确认新密码",
+      "submit": "更新密码",
+      "done": "密码已更新，请用新密码登录。",
+      "invalidTitle": "链接无效",
+      "invalidMessage": "该重置链接缺少 token 或已过期。请重新申请。"
+    }
   },
   "chat": {
     "placeholder": "输入消息…",
     "send": "发送",
+    "attachImage": "发送图片",
     "newConversation": "新对话",
     "noMessages": "还没有消息",
     "empty": {
@@ -163,6 +182,34 @@
     "light": "浅色",
     "dark": "深色",
     "system": "跟随系统"
+  },
+  "settings": {
+    "profile": {
+      "title": "个人资料",
+      "description": "你的身份如何展示给他人。",
+      "handle": "Handle",
+      "displayName": "显示名",
+      "bio": "简介"
+    },
+    "security": {
+      "title": "账号安全",
+      "description": "更改你的密码。其他设备的会话会自动退出。",
+      "currentPassword": "当前密码",
+      "newPassword": "新密码",
+      "confirmPassword": "确认新密码",
+      "passwordHint": "至少 8 个字符，越长越好。",
+      "confirmMismatch": "两次输入的密码不一致。",
+      "changeButton": "更新密码",
+      "passwordChanged": "密码已更新。"
+    },
+    "appearance": {
+      "title": "外观",
+      "description": "选择主题。"
+    },
+    "language": {
+      "title": "语言",
+      "description": "选择语言。"
+    }
   },
   "errors": {
     "generic": "出错了",

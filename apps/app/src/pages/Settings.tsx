@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { LOCALES, type Locale, useT, useTranslation } from '@/i18n';
 import { apiFetch } from '@/lib/api';
+import { authClient } from '@/lib/auth';
 
 export default function Settings() {
   const t = useT();
@@ -55,16 +56,16 @@ export default function Settings() {
         <div className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Profile</CardTitle>
-              <CardDescription>How your identity appears to others.</CardDescription>
+              <CardTitle>{t('settings.profile.title')}</CardTitle>
+              <CardDescription>{t('settings.profile.description')}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-1.5">
-                <Label>Handle</Label>
+                <Label>{t('settings.profile.handle')}</Label>
                 <Input value={me?.handle ?? ''} disabled />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="me-display">Display name</Label>
+                <Label htmlFor="me-display">{t('settings.profile.displayName')}</Label>
                 <Input
                   id="me-display"
                   value={displayName}
@@ -72,7 +73,7 @@ export default function Settings() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="me-bio">Bio</Label>
+                <Label htmlFor="me-bio">{t('settings.profile.bio')}</Label>
                 <Input id="me-bio" value={bio} onChange={(e) => setBio(e.target.value)} />
               </div>
               <Button
@@ -84,10 +85,12 @@ export default function Settings() {
             </CardContent>
           </Card>
 
+          <ChangePasswordCard />
+
           <Card>
             <CardHeader>
-              <CardTitle>Appearance</CardTitle>
-              <CardDescription>Choose your theme.</CardDescription>
+              <CardTitle>{t('settings.appearance.title')}</CardTitle>
+              <CardDescription>{t('settings.appearance.description')}</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="flex gap-2">
@@ -106,8 +109,8 @@ export default function Settings() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Language</CardTitle>
-              <CardDescription>Choose your language.</CardDescription>
+              <CardTitle>{t('settings.language.title')}</CardTitle>
+              <CardDescription>{t('settings.language.description')}</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="flex gap-2">
@@ -126,5 +129,100 @@ export default function Settings() {
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Authenticated password change. Requires the current password as a second
+ * factor so a stolen session can't silently rotate the account credential.
+ * `revokeOtherSessions` kills any lingering sessions on other devices the
+ * moment the new password takes effect — defensive default.
+ */
+function ChangePasswordCard() {
+  const t = useT();
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+
+  const change = useMutation({
+    mutationFn: async () => {
+      const { error } = await authClient.changePassword({
+        currentPassword: current,
+        newPassword: next,
+        revokeOtherSessions: true,
+      });
+      if (error) throw new Error(error.message ?? t('errors.generic'));
+    },
+    onSuccess: () => {
+      setCurrent('');
+      setNext('');
+      setConfirm('');
+      toast.success(t('settings.security.passwordChanged'));
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : t('errors.generic')),
+  });
+
+  const canSubmit = current.length > 0 && next.length >= 8 && next === confirm && !change.isPending;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t('settings.security.title')}</CardTitle>
+        <CardDescription>{t('settings.security.description')}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (canSubmit) change.mutate();
+          }}
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="pw-current">{t('settings.security.currentPassword')}</Label>
+            <Input
+              id="pw-current"
+              type="password"
+              autoComplete="current-password"
+              value={current}
+              onChange={(e) => setCurrent(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="pw-new">{t('settings.security.newPassword')}</Label>
+            <Input
+              id="pw-new"
+              type="password"
+              autoComplete="new-password"
+              minLength={8}
+              value={next}
+              onChange={(e) => setNext(e.target.value)}
+            />
+            <p className="text-[11px] text-muted-foreground">
+              {t('settings.security.passwordHint')}
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="pw-confirm">{t('settings.security.confirmPassword')}</Label>
+            <Input
+              id="pw-confirm"
+              type="password"
+              autoComplete="new-password"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+              aria-invalid={confirm.length > 0 && confirm !== next}
+            />
+            {confirm.length > 0 && confirm !== next && (
+              <p className="text-[11px] text-destructive">
+                {t('settings.security.confirmMismatch')}
+              </p>
+            )}
+          </div>
+          <Button type="submit" disabled={!canSubmit}>
+            {change.isPending ? t('common.loading') : t('settings.security.changeButton')}
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
   );
 }

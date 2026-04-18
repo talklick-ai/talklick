@@ -21,11 +21,21 @@ export interface Env {
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
 
+  /**
+   * Public-facing origin the UPLOADS bucket is served from. Typically a
+   * custom domain mapped to the R2 bucket (e.g. `https://cdn.talklick.com`)
+   * or the bucket's r2.dev preview URL in dev. Returned alongside uploaded
+   * keys so the client can render them.
+   */
+  UPLOADS_PUBLIC_BASE_URL: string;
+
   // Bindings
   /** Static SPA assets (Vite build output). */
   ASSETS: Fetcher;
   /** Shared cache for session/API-key → actor resolution + Better Auth scratchpad. */
   SESSION_CACHE: KVNamespace;
+  /** User-uploaded content (image attachments, avatars). */
+  UPLOADS: R2Bucket;
 }
 
 /**

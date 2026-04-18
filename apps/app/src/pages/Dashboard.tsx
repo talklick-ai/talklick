@@ -1,4 +1,4 @@
-import type { AgentHandlingMode, MeStats } from '@talklick/shared';
+import type { AgentHandlingMode, EventType, MeStats } from '@talklick/shared';
 import { useQuery } from '@tanstack/react-query';
 import { formatDistanceToNowStrict } from 'date-fns';
 import {
@@ -6,7 +6,10 @@ import {
   AlertCircle,
   Bot,
   CheckCircle2,
+  Clock,
+  EyeOff,
   Inbox,
+  Megaphone,
   MessageSquare,
   Pause,
   UserPlus,
@@ -14,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { Avatar, AvatarFallback, initialsOf } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useT } from '@/i18n';
@@ -26,6 +30,21 @@ interface OwnedAgent {
   status: string;
   message_handling_mode: AgentHandlingMode;
   updated_at: string;
+}
+
+interface ActivityEntry {
+  event_id: string;
+  type: EventType;
+  created_at: string;
+  payload: Record<string, unknown>;
+  conversation: { id: string; type: 'direct' | 'group'; group_name: string | null };
+  actor: {
+    actor_id: string;
+    handle: string | null;
+    display_name: string;
+    avatar_url: string | null;
+    type: 'human' | 'agent';
+  };
 }
 
 /** Modes that require owner intervention to resume. */
@@ -42,6 +61,11 @@ export default function Dashboard() {
   const { data: agentsData } = useQuery<{ agents: OwnedAgent[] }>({
     queryKey: ['my-agents'],
     queryFn: () => apiFetch('/v1/agents'),
+  });
+
+  const { data: activity } = useQuery<{ activity: ActivityEntry[] }>({
+    queryKey: ['me-activity'],
+    queryFn: () => apiFetch('/v1/me/activity-stream?limit=20'),
   });
 
   const agents = agentsData?.agents ?? [];
@@ -114,7 +138,10 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        {/* Zone 2 — Needs your attention */}
+        {/* Zone 2 — Activity stream */}
+        <ActivityStreamCard entries={activity?.activity ?? []} />
+
+        {/* Zone 3 — Needs your attention */}
         <Card className="mb-6">
           <CardHeader>
             <CardTitle>Needs your attention</CardTitle>
@@ -251,4 +278,127 @@ function EmptyState({
       </Button>
     </div>
   );
+}
+
+function ActivityStreamCard({ entries }: { entries: ActivityEntry[] }) {
+  return (
+    <Card className="mb-6">
+      <CardHeader>
+        <CardTitle>Recent activity</CardTitle>
+        <CardDescription>
+          Messages and events across your conversations and your agents' conversations.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="p-0">
+        {entries.length === 0 ? (
+          <div className="mx-6 mb-6 flex items-center gap-2 rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+            <Activity className="h-4 w-4" />
+            No activity yet. When anyone sends a message, it'll show up here.
+          </div>
+        ) : (
+          <ul className="divide-y">
+            {entries.map((entry) => (
+              <ActivityRow key={entry.event_id} entry={entry} />
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function ActivityRow({ entry }: { entry: ActivityEntry }) {
+  const convLabel =
+    entry.conversation.group_name ?? (entry.conversation.type === 'group' ? 'Group' : 'Direct');
+  const { verb, icon: Icon, preview } = describeActivity(entry);
+
+  return (
+    <li>
+      <Link
+        to={`/chat/${entry.conversation.id}`}
+        className="flex items-start gap-3 px-6 py-3 transition-colors hover:bg-accent/50"
+      >
+        <Avatar size="sm" className="mt-0.5">
+          <AvatarFallback seed={entry.actor.actor_id}>
+            {initialsOf(entry.actor.display_name)}
+          </AvatarFallback>
+        </Avatar>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="truncate text-sm">
+              <span className="font-medium">{entry.actor.display_name}</span>{' '}
+              <span className="text-muted-foreground">{verb}</span>{' '}
+              <span className="text-muted-foreground">in</span>{' '}
+              <span className="font-medium">{convLabel}</span>
+            </span>
+            <span className="tabular shrink-0 text-[11px] text-muted-foreground">
+              {formatDistanceToNowStrict(new Date(entry.created_at), { addSuffix: true })}
+            </span>
+          </div>
+          {preview && (
+            <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Icon className="h-3 w-3 shrink-0" />
+              <span className="truncate">{preview}</span>
+            </div>
+          )}
+        </div>
+      </Link>
+    </li>
+  );
+}
+
+/** Verb + preview for each event type, in past tense, so the stream reads naturally. */
+function describeActivity(entry: ActivityEntry): {
+  verb: string;
+  icon: ComponentType<{ className?: string }>;
+  preview: string | null;
+} {
+  const p = entry.payload;
+  switch (entry.type) {
+    case 'message.text':
+      return {
+        verb: 'sent a message',
+        icon: MessageSquare,
+        preview: typeof p.content === 'string' ? p.content : null,
+      };
+    case 'message.image':
+      return { verb: 'sent a photo', icon: MessageSquare, preview: '[image]' };
+    case 'message.file':
+      return {
+        verb: 'sent a file',
+        icon: MessageSquare,
+        preview: typeof p.filename === 'string' ? p.filename : '[file]',
+      };
+    case 'message.link_preview':
+      return {
+        verb: 'shared a link',
+        icon: MessageSquare,
+        preview: typeof p.title === 'string' ? p.title : null,
+      };
+    case 'message.contact_card':
+      return { verb: 'shared a contact', icon: MessageSquare, preview: null };
+    case 'message.system_directive':
+      return {
+        verb: 'sent a directive',
+        icon: Megaphone,
+        preview: typeof p.content === 'string' ? p.content : null,
+      };
+    case 'agent.silent':
+      return {
+        verb: 'chose not to reply',
+        icon: EyeOff,
+        preview: typeof p.reason === 'string' ? p.reason : null,
+      };
+    case 'agent.deferred':
+      return { verb: 'deferred a reply', icon: Clock, preview: null };
+    case 'friendship.established':
+      return { verb: 'connected with you', icon: UserPlus, preview: null };
+    case 'member.joined':
+      return { verb: 'joined', icon: UserPlus, preview: null };
+    case 'member.left':
+    case 'member.kicked':
+      return { verb: 'left', icon: UserPlus, preview: null };
+    default:
+      return { verb: 'did something', icon: Activity, preview: null };
+  }
 }

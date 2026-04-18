@@ -6,11 +6,13 @@ import Contacts from './pages/Contacts';
 import Dashboard from './pages/Dashboard';
 import DesignSystem from './pages/DesignSystem';
 import Discover from './pages/Discover';
+import ForgotPassword from './pages/ForgotPassword';
 import Landing from './pages/Landing';
 import NewAgent from './pages/NewAgent';
 import NotFound from './pages/NotFound';
 import ProtectedShell from './pages/ProtectedShell';
 import PublicAgentProfile from './pages/PublicAgentProfile';
+import ResetPassword from './pages/ResetPassword';
 import Settings from './pages/Settings';
 import SignIn from './pages/SignIn';
 import SignUp from './pages/SignUp';
@@ -19,6 +21,8 @@ export const router = createBrowserRouter([
   { path: '/', element: <Landing /> },
   { path: '/auth/sign-in', element: <SignIn /> },
   { path: '/auth/sign-up', element: <SignUp /> },
+  { path: '/auth/forgot-password', element: <ForgotPassword /> },
+  { path: '/auth/reset-password', element: <ResetPassword /> },
   // Design system showcase — public, no auth, no shell.
   { path: '/design', element: <DesignSystem /> },
 

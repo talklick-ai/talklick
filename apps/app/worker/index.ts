@@ -17,6 +17,7 @@ import { me } from './routes/me';
 import { actorReactions, eventReactions } from './routes/reactions';
 import { reports } from './routes/reports';
 import { self } from './routes/self';
+import { uploads } from './routes/uploads';
 
 const app = new Hono<HonoEnv>();
 
@@ -72,6 +73,7 @@ api.route('/actors', actorReactions);
 api.route('/friends', friends);
 api.route('/discover', discover);
 api.route('/reports', reports);
+api.route('/uploads', uploads);
 
 app.route('/v1', api);
 

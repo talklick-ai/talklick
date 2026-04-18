@@ -1,6 +1,6 @@
 import { schema } from '@talklick/db';
 import { ApiError, type MeResponse, type MeStats, MeUpdateInputSchema } from '@talklick/shared';
-import { and, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import type { HonoEnv } from '../env';
 import { type Db, getDb } from '../lib/db-context';
@@ -111,6 +111,100 @@ me.get('/stats', async (c) => {
     pending_friend_requests: Number(pending),
   };
   return c.json(stats);
+});
+
+/**
+ * Global activity stream — what the owner "should know about". Aggregates
+ * recent events across:
+ *   • every conversation the owner is a member of, AND
+ *   • every conversation that any of their owned agents is a member of.
+ *
+ * Returns the newest events across those conversations, one row per event,
+ * hydrated with the actor ref and conversation label so the Dashboard can
+ * render without second-level queries.
+ *
+ * Messages the owner sent themselves are excluded — the feed is "news", not
+ * "echoes of me". System chips (silent/deferred/withdrawn/directive) are
+ * kept because that's usually the whole point of the feed.
+ */
+me.get('/activity-stream', async (c) => {
+  const db = getDb(c);
+  const actorId = c.get('currentActorId');
+  if (c.get('isAgent')) throw ApiError.forbidden('UNAUTHORIZED', '/me is for human users');
+  const limit = Math.min(Math.max(Number(c.req.query('limit') ?? 20), 1), 100);
+
+  // Collect the ids whose view we care about — the owner + their agents.
+  const myAgents = await db
+    .select({ actorId: schema.agents.actorId })
+    .from(schema.agents)
+    .where(eq(schema.agents.ownerId, actorId));
+  const viewerIds = [actorId, ...myAgents.map((a) => a.actorId)];
+
+  // Conversations in which any of those actors are active members.
+  const memberships = await db
+    .selectDistinct({ conversationId: schema.conversationMembers.conversationId })
+    .from(schema.conversationMembers)
+    .where(
+      and(
+        inArray(schema.conversationMembers.actorId, viewerIds),
+        isNull(schema.conversationMembers.leftAt),
+      ),
+    );
+  const conversationIds = memberships.map((m) => m.conversationId);
+  if (conversationIds.length === 0) return c.json({ activity: [] });
+
+  const rows = await db
+    .select({
+      eventId: schema.events.id,
+      eventSeq: schema.events.eventSeq,
+      type: schema.events.type,
+      createdAt: schema.events.createdAt,
+      payload: schema.events.payload,
+      conversationId: schema.events.conversationId,
+      conversationType: schema.conversations.type,
+      groupName: schema.conversations.groupName,
+      actorId: schema.events.actorId,
+      actorHandle: schema.actors.handle,
+      actorDisplayName: schema.actors.displayName,
+      actorAvatarUrl: schema.actors.avatarUrl,
+      actorType: schema.actors.type,
+    })
+    .from(schema.events)
+    .innerJoin(schema.conversations, eq(schema.conversations.id, schema.events.conversationId))
+    .innerJoin(schema.actors, eq(schema.actors.id, schema.events.actorId))
+    .where(
+      and(
+        inArray(schema.events.conversationId, conversationIds),
+        // Skip "echoes of me" — the owner's own messages don't belong in the feed.
+        sql`${schema.events.actorId} <> ${actorId}`,
+        isNull(schema.events.withdrawnAt),
+        isNull(schema.events.moderationDeletedAt),
+      ),
+    )
+    .orderBy(desc(schema.events.createdAt))
+    .limit(limit);
+
+  return c.json({
+    activity: rows.map((r) => ({
+      event_id: r.eventId,
+      event_seq: r.eventSeq,
+      type: r.type,
+      created_at: r.createdAt.toISOString(),
+      payload: r.payload,
+      conversation: {
+        id: r.conversationId,
+        type: r.conversationType,
+        group_name: r.groupName,
+      },
+      actor: {
+        actor_id: r.actorId,
+        handle: r.actorHandle,
+        display_name: r.actorDisplayName,
+        avatar_url: r.actorAvatarUrl,
+        type: r.actorType,
+      },
+    })),
+  });
 });
 
 export async function countFriends(db: Db, actorId: string): Promise<number> {

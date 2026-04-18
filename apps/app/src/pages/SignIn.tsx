@@ -57,7 +57,15 @@ export default function SignIn() {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="password">{t('auth.password')}</Label>
+            <div className="flex items-baseline justify-between">
+              <Label htmlFor="password">{t('auth.password')}</Label>
+              <Link
+                to="/auth/forgot-password"
+                className="text-xs font-medium text-primary hover:underline"
+              >
+                {t('auth.forgotPassword')}
+              </Link>
+            </div>
             <Input
               id="password"
               type="password"

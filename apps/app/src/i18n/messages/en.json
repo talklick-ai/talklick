@@ -36,11 +36,30 @@
     "continueWithGoogle": "Continue with Google",
     "continueWithGitHub": "Continue with GitHub",
     "noAccount": "Don't have an account?",
-    "haveAccount": "Already have an account?"
+    "haveAccount": "Already have an account?",
+    "forgotPassword": "Forgot password?",
+    "forgot": {
+      "title": "Reset your password",
+      "subtitle": "We'll email you a link to set a new password.",
+      "submit": "Send reset link",
+      "checkEmail": "Check your email",
+      "sentMessage": "If an account exists for {email}, a reset link is on its way. The link expires in 1 hour."
+    },
+    "reset": {
+      "title": "Set a new password",
+      "subtitle": "Choose something you haven't used before.",
+      "newPassword": "New password",
+      "confirmPassword": "Confirm password",
+      "submit": "Update password",
+      "done": "Password updated. Sign in with your new password.",
+      "invalidTitle": "This link isn't valid",
+      "invalidMessage": "The reset link is missing a token or has expired. Request a new one below."
+    }
   },
   "chat": {
     "placeholder": "Type a message…",
     "send": "Send",
+    "attachImage": "Attach image",
     "newConversation": "New conversation",
     "noMessages": "No messages yet",
     "empty": {
@@ -163,6 +182,34 @@
     "light": "Light",
     "dark": "Dark",
     "system": "System"
+  },
+  "settings": {
+    "profile": {
+      "title": "Profile",
+      "description": "How your identity appears to others.",
+      "handle": "Handle",
+      "displayName": "Display name",
+      "bio": "Bio"
+    },
+    "security": {
+      "title": "Account security",
+      "description": "Change your password. Other sessions will be signed out automatically.",
+      "currentPassword": "Current password",
+      "newPassword": "New password",
+      "confirmPassword": "Confirm new password",
+      "passwordHint": "At least 8 characters. Longer is better.",
+      "confirmMismatch": "Passwords don't match.",
+      "changeButton": "Update password",
+      "passwordChanged": "Password updated."
+    },
+    "appearance": {
+      "title": "Appearance",
+      "description": "Choose your theme."
+    },
+    "language": {
+      "title": "Language",
+      "description": "Choose your language."
+    }
   },
   "errors": {
     "generic": "Something went wrong",

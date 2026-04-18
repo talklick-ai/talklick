@@ -1,4 +1,5 @@
 import { type Database, schema } from '@talklick/db';
+import { log } from '@talklick/shared';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import type { Env } from '../env';
@@ -43,6 +44,14 @@ export function createAuth(env: Env, db: Database) {
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: false,
+      // Password reset flow. Better Auth generates the token + URL; we take
+      // care of delivery. Until an email provider is wired, we log the URL
+      // at info level — grep Workers Logs for `password_reset_url` in dev,
+      // swap this out for Resend/Mailgun before production launch.
+      async sendResetPassword({ user, url }) {
+        log.info('password_reset_url', { email: user.email, url });
+      },
+      resetPasswordTokenExpiresIn: 60 * 60, // 1 hour
     },
 
     socialProviders: {

@@ -4,7 +4,7 @@ import { Eye } from 'lucide-react';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 import { perspectiveKey, usePerspective } from '@/lib/perspective';
-import { Composer } from './Composer';
+import { Composer, type OutgoingMessage } from './Composer';
 import { EventRenderer } from './EventRenderer';
 import { MessageBubble } from './MessageBubble';
 import { SendDirectiveDialog } from './SendDirectiveDialog';
@@ -51,14 +51,10 @@ export function ConversationView({ conversationId }: { conversationId: string })
   });
 
   const send = useMutation({
-    mutationFn: (content: string) =>
+    mutationFn: (msg: OutgoingMessage) =>
       apiFetch(`/v1/conversations/${conversationId}/messages`, {
         method: 'POST',
-        body: JSON.stringify({
-          type: 'message.text',
-          payload: { content, formatting: 'plain' },
-          client_id: crypto.randomUUID(),
-        }),
+        body: JSON.stringify({ ...msg, client_id: crypto.randomUUID() }),
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['events', pKey, conversationId] }),
   });
@@ -108,7 +104,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
           )}
         </div>
       ) : (
-        <Composer onSend={(content) => send.mutate(content)} disabled={send.isPending} />
+        <Composer onSend={(msg) => send.mutate(msg)} disabled={send.isPending} />
       )}
     </div>
   );

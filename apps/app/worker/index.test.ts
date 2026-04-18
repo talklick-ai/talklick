@@ -10,12 +10,17 @@ const env: Env = {
   BETTER_AUTH_URL: 'http://localhost:5173',
   ELECTRIC_SOURCE_ID: '',
   ELECTRIC_SOURCE_SECRET: '',
+  UPLOADS_PUBLIC_BASE_URL: 'http://localhost:5173',
   ASSETS: { fetch: async () => new Response(null, { status: 404 }) } as unknown as Fetcher,
   SESSION_CACHE: {
     get: async () => null,
     put: async () => undefined,
     delete: async () => undefined,
   } as unknown as KVNamespace,
+  UPLOADS: {
+    put: async () => undefined,
+    get: async () => null,
+  } as unknown as R2Bucket,
 };
 
 describe('Worker root', () => {
