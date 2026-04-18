@@ -5,25 +5,40 @@ import type { Context } from 'hono';
 import type { HonoEnv } from '../env';
 
 /**
- * Build a Better Auth instance bound to the current request's env + a
- * short-lived Neon WebSocket Pool.
+ * Build a Better Auth instance bound to the current request's env.
  *
  * Storage layout:
- *   - Primary: Neon Pool (WebSocket). Better Auth detects the pg-compatible
+ *   - Primary: Neon WebSocket Pool. Better Auth detects the pg-compatible
  *     `connect` method and wraps it in a Kysely PostgresDialect internally,
  *     so no explicit adapter package is required. Sessions/users/accounts
- *     live in the `auth` schema defined in migrations/schema.sql.
+ *     live in `public.auth_*` tables from migrations/schema.sql.
  *   - Secondary: SESSION_CACHE KV, used for transient state (rate-limit
  *     counters, session cache). Keeps Neon traffic down on the hot path.
  *
- * The Pool is closed via `waitUntil` after the response is flushed. Creating
- * one per request is acceptable because Better Auth only hits Postgres on
- * session-cache misses — most requests are served entirely from KV.
+ * The pool is a lazy module-level singleton per isolate. Cloudflare reuses
+ * isolates across requests when it can, so one WebSocket handshake amortizes
+ * over many requests; when the isolate is reaped the pool goes with it —
+ * no explicit `end()` needed and, crucially, no risk of closing the pool
+ * while Better Auth still has queries in flight (which is what a previous
+ * `waitUntil(pool.end())` attempt caused).
  */
+let poolSingleton: Pool | null = null;
+let poolSingletonUrl: string | null = null;
+
+function getAuthPool(connectionString: string): Pool {
+  if (poolSingleton && poolSingletonUrl === connectionString) return poolSingleton;
+  // URL changed (dev env swap, secret rotate) — abandon the old pool; we
+  // don't call .end() because any half-finished queries would hit the same
+  // bug we're trying to avoid, and dangling WebSockets get GC'd with the
+  // isolate regardless.
+  poolSingleton = new Pool({ connectionString });
+  poolSingletonUrl = connectionString;
+  return poolSingleton;
+}
+
 export function createAuth(c: Context<HonoEnv>) {
   const env = c.env;
-  const pool = new Pool({ connectionString: env.DATABASE_URL });
-  c.executionCtx.waitUntil(pool.end());
+  const pool = getAuthPool(env.DATABASE_URL);
 
   return betterAuth({
     baseURL: env.BETTER_AUTH_URL,
