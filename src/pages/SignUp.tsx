@@ -53,6 +53,7 @@ export default function SignUp() {
             <Label htmlFor="name">{t('auth.name')}</Label>
             <Input
               id="name"
+              name="name"
               required
               autoComplete="name"
               value={name}
@@ -64,9 +65,11 @@ export default function SignUp() {
             <Label htmlFor="email">{t('auth.email')}</Label>
             <Input
               id="email"
+              name="email"
               type="email"
               required
               autoComplete="email"
+              inputMode="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -74,8 +77,12 @@ export default function SignUp() {
 
           <div className="space-y-2">
             <Label htmlFor="password">{t('auth.password')}</Label>
+            {/* `autoComplete="new-password"` is the signal that triggers
+                Safari / Chrome / 1Password to *offer to generate* a
+                strong password instead of autofilling the current one. */}
             <Input
               id="password"
+              name="password"
               type="password"
               required
               minLength={8}

@@ -80,11 +80,17 @@ export default function SignIn() {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="email">{t('auth.email')}</Label>
+            {/* `name` + `autoComplete` both matter for Safari + 1Password —
+                Chrome is happy with autocomplete alone, but the WebKit
+                heuristic weights `name="email"` heavily when deciding
+                whether to offer a saved credential. */}
             <Input
               id="email"
+              name="email"
               type="email"
               required
               autoComplete="email"
+              inputMode="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -102,6 +108,7 @@ export default function SignIn() {
             </div>
             <Input
               id="password"
+              name="password"
               type="password"
               required
               autoComplete="current-password"

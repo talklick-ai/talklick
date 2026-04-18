@@ -161,8 +161,26 @@ export function createAuth(env: Env) {
         createdAt: 'created_at',
         updatedAt: 'updated_at',
       },
-      expiresIn: 60 * 60 * 24 * 7,
-      updateAge: 60 * 60 * 24,
+      // **90-day rolling refresh.** Talklick is a chat platform — a user
+      // who comes back every week or two should never hit a login wall.
+      // `expiresIn` is the absolute TTL from last refresh; `updateAge`
+      // is how stale the cookie gets before we rotate it and reset the
+      // clock. Weekly refresh means the auth_session row is only
+      // written once a week per active user (cuts DB pressure ~7×
+      // vs the Better Auth default) while still extending the window
+      // every time the user shows up.
+      //
+      // For reference, peers: GitHub 14d idle / 1y absolute · Slack
+      // 30d rolling · WhatsApp Web ~14d · Discord effectively
+      // indefinite. 90d puts us on the "really do feel logged in"
+      // side of that range without going unbounded.
+      expiresIn: 60 * 60 * 24 * 90, // 90 days
+      updateAge: 60 * 60 * 24 * 7, // refresh cookie weekly
+      // `cookieCache.maxAge` is the window during which a refresh
+      // won't re-validate against the DB. Higher = faster hot-path,
+      // slower logout propagation. 60s is a deliberate balance and
+      // we leave it here — extending the session TTL doesn't change
+      // how fast revocations need to land on other devices.
       cookieCache: { enabled: true, maxAge: 60 },
     },
 
