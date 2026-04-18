@@ -1,9 +1,11 @@
 import type { Event, MeResponse } from '@talklick/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye } from 'lucide-react';
+import type { SidebarAgent } from '@/components/AppShell';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
-import { perspectiveKey, usePerspective } from '@/lib/perspective';
+import { usePerspective } from '@/lib/perspective';
+import { qk } from '@/lib/query-keys';
 import { Composer, type OutgoingMessage } from './Composer';
 import { EventRenderer } from './EventRenderer';
 import { MessageBubble } from './MessageBubble';
@@ -13,19 +15,16 @@ interface ConversationDetail {
   id: string;
   type: 'direct' | 'group';
   group_name: string | null;
-  members: Array<{ actor_id: string; display_name: string; handle: string }>;
+  members: Array<{ actor_id: string; display_name: string; handle: string | null }>;
 }
 
 export function ConversationView({ conversationId }: { conversationId: string }) {
   const t = useT();
   const qc = useQueryClient();
   const { actingAs } = usePerspective();
-  const pKey = perspectiveKey(actingAs);
 
-  const { data: myAgents } = useQuery<{
-    agents: Array<{ actor_id: string; display_name: string }>;
-  }>({
-    queryKey: ['my-agents'],
+  const { data: myAgents } = useQuery<{ agents: SidebarAgent[] }>({
+    queryKey: qk.me.agents(),
     queryFn: () => apiFetch('/v1/agents'),
     enabled: !!actingAs,
   });
@@ -34,19 +33,22 @@ export function ConversationView({ conversationId }: { conversationId: string })
   // We need "my" actor id to flag own messages — primary uses /me, secondary
   // uses the agent we're acting as.
   const { data: me } = useQuery<MeResponse>({
-    queryKey: ['me'],
+    queryKey: qk.me.self(),
     queryFn: () => apiFetch('/v1/me'),
     enabled: !actingAs,
   });
   const myActorId = actingAs ?? me?.id ?? null;
 
   const { data: detail } = useQuery<ConversationDetail>({
-    queryKey: ['conversation', pKey, conversationId],
+    queryKey: qk.conversations.detail(actingAs, conversationId),
     queryFn: () => apiFetch(`/v1/conversations/${conversationId}`, { actingAs }),
   });
 
+  // Events are perspective-invariant — same events regardless of who's reading.
+  // Cache is keyed by conversation only; both primary and secondary views read
+  // the same entry.
   const { data: eventData, isLoading } = useQuery<{ events: Event[] }>({
-    queryKey: ['events', pKey, conversationId],
+    queryKey: qk.events.list(conversationId),
     queryFn: () => apiFetch(`/v1/conversations/${conversationId}/events?limit=50`, { actingAs }),
   });
 
@@ -56,7 +58,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
         method: 'POST',
         body: JSON.stringify({ ...msg, client_id: crypto.randomUUID() }),
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['events', pKey, conversationId] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.events.list(conversationId) }),
   });
 
   const events = eventData?.events ?? [];

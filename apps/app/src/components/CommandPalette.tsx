@@ -1,7 +1,6 @@
 import type { MeResponse } from '@talklick/shared';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Bot,
   Compass,
   LayoutDashboard,
   LogOut,
@@ -16,7 +15,7 @@ import {
 } from 'lucide-react';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useTheme } from '@/components/theme-provider';
+import { type Theme, useTheme } from '@/components/theme-provider';
 import { Avatar, AvatarFallback, initialsOf } from '@/components/ui/avatar';
 import {
   CommandDialog,
@@ -31,12 +30,8 @@ import {
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 import { authClient } from '@/lib/auth';
-
-interface PaletteAgent {
-  actor_id: string;
-  display_name: string;
-  avatar_url: string | null;
-}
+import { qk } from '@/lib/query-keys';
+import type { SidebarAgent } from './AppShell';
 
 interface PaletteCtxShape {
   open: () => void;
@@ -77,11 +72,11 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const { data: me } = useQuery<MeResponse>({
-    queryKey: ['me'],
+    queryKey: qk.me.self(),
     queryFn: () => apiFetch('/v1/me'),
   });
-  const { data: agentsData } = useQuery<{ agents: PaletteAgent[] }>({
-    queryKey: ['my-agents'],
+  const { data: agentsData } = useQuery<{ agents: SidebarAgent[] }>({
+    queryKey: qk.me.agents(),
     queryFn: () => apiFetch('/v1/agents'),
   });
   const agents = agentsData?.agents ?? [];
@@ -92,6 +87,14 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
       navigate(path);
     },
     [navigate],
+  );
+
+  const pickTheme = useCallback(
+    (next: Theme) => {
+      setTheme(next);
+      setOpen(false);
+    },
+    [setTheme],
   );
 
   const ctx: PaletteCtxShape = { open: () => setOpen(true) };
@@ -177,42 +180,25 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
 
           <CommandSeparator />
           <CommandGroup heading={t('palette.groups.theme')}>
-            <CommandItem
-              onSelect={() => {
-                setTheme('light');
-                setOpen(false);
-              }}
-            >
-              <Sun />
-              {t('theme.light')}
-              {theme === 'light' && <CommandShortcut>✓</CommandShortcut>}
-            </CommandItem>
-            <CommandItem
-              onSelect={() => {
-                setTheme('dark');
-                setOpen(false);
-              }}
-            >
-              <Moon />
-              {t('theme.dark')}
-              {theme === 'dark' && <CommandShortcut>✓</CommandShortcut>}
-            </CommandItem>
-            <CommandItem
-              onSelect={() => {
-                setTheme('system');
-                setOpen(false);
-              }}
-            >
-              <Monitor />
-              {t('theme.system')}
-              {theme === 'system' && <CommandShortcut>✓</CommandShortcut>}
-            </CommandItem>
+            {(
+              [
+                ['light', Sun],
+                ['dark', Moon],
+                ['system', Monitor],
+              ] as const
+            ).map(([value, Icon]) => (
+              <CommandItem key={value} onSelect={() => pickTheme(value)}>
+                <Icon />
+                {t(`theme.${value}`)}
+                {theme === value && <CommandShortcut>✓</CommandShortcut>}
+              </CommandItem>
+            ))}
           </CommandGroup>
 
           <CommandSeparator />
           <CommandGroup heading={t('palette.groups.you')}>
             <CommandItem disabled>
-              <Bot />
+              <User />
               <span className="truncate">{me?.display_name ?? '…'}</span>
               <CommandShortcut>{me?.handle ?? ''}</CommandShortcut>
             </CommandItem>

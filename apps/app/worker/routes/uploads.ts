@@ -11,7 +11,7 @@ const ALLOWED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'i
 /**
  * Single-shot image upload. The client POSTs the file as the raw request
  * body with the correct `Content-Type`; we write it straight to R2 under
- * `images/<actor>/<ulid>.<ext>` and return the public URL.
+ * `images/<actor>/<uuid>.<ext>` and return the public URL.
  *
  * Avoids presigned URLs deliberately — for pre-launch traffic volume the
  * extra complexity (CORS config, client-side SigV4, retry semantics) buys
@@ -19,6 +19,11 @@ const ALLOWED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'i
  * signed-URL flow behind the same response shape.
  */
 uploads.post('/image', async (c) => {
+  const publicBase = c.env.UPLOADS_PUBLIC_BASE_URL?.trim();
+  if (!publicBase) {
+    throw ApiError.internal('Uploads are not configured (UPLOADS_PUBLIC_BASE_URL is unset)');
+  }
+
   const actorId = c.get('currentActorId');
   const contentType = c.req.header('Content-Type')?.toLowerCase() ?? '';
   if (!ALLOWED_IMAGE_TYPES.has(contentType)) {
@@ -46,11 +51,9 @@ uploads.post('/image', async (c) => {
     customMetadata: { uploader: actorId },
   });
 
-  const publicBase = c.env.UPLOADS_PUBLIC_BASE_URL.replace(/\/$/, '');
   return c.json(
     {
-      key,
-      url: `${publicBase}/${key}`,
+      url: `${publicBase.replace(/\/$/, '')}/${key}`,
       content_type: contentType,
       size: body.byteLength,
     },

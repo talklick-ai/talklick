@@ -8,7 +8,7 @@ import {
   newConversationId,
   UpdateAgentOwnerInputSchema,
 } from '@talklick/shared';
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { HonoEnv } from '../env';
@@ -277,36 +277,36 @@ agents.post('/:id/directive', async (c) => {
  * Locate the owner↔agent direct conversation, or create it. Ownership is
  * already verified by the caller; we bypass the friendship check that
  * POST `/v1/conversations` enforces for peer-to-peer starts.
+ *
+ * One SQL round-trip to find an existing conversation (direct type + both
+ * parties as active members + exactly two active members). Insert 3 rows
+ * only when it doesn't exist yet.
  */
 async function findOrCreateOwnerAgentDirect(
   db: Db,
   ownerId: string,
   agentId: string,
 ): Promise<string> {
-  const candidates = await db
-    .select({ id: schema.conversations.id })
-    .from(schema.conversations)
-    .innerJoin(
-      schema.conversationMembers,
-      eq(schema.conversationMembers.conversationId, schema.conversations.id),
-    )
-    .where(
-      and(
-        eq(schema.conversations.type, 'direct'),
-        eq(schema.conversationMembers.actorId, ownerId),
-        isNull(schema.conversationMembers.leftAt),
-      ),
-    );
-
-  for (const c of candidates) {
-    const members = await db
-      .select({ actorId: schema.conversationMembers.actorId })
-      .from(schema.conversationMembers)
-      .where(eq(schema.conversationMembers.conversationId, c.id));
-    if (members.length === 2 && members.some((m) => m.actorId === agentId)) {
-      return c.id;
-    }
-  }
+  const { rows } = await db.execute<{ id: string }>(sql`
+    SELECT c.id
+    FROM conversations c
+    WHERE c.type = 'direct'
+      AND EXISTS (
+        SELECT 1 FROM conversation_members cm
+        WHERE cm.conversation_id = c.id AND cm.actor_id = ${ownerId} AND cm.left_at IS NULL
+      )
+      AND EXISTS (
+        SELECT 1 FROM conversation_members cm
+        WHERE cm.conversation_id = c.id AND cm.actor_id = ${agentId} AND cm.left_at IS NULL
+      )
+      AND (
+        SELECT COUNT(*) FROM conversation_members cm
+        WHERE cm.conversation_id = c.id AND cm.left_at IS NULL
+      ) = 2
+    LIMIT 1
+  `);
+  const existing = rows[0];
+  if (existing) return existing.id;
 
   const id = newConversationId();
   const now = new Date();

@@ -24,10 +24,11 @@ export interface Env {
   /**
    * Public-facing origin the UPLOADS bucket is served from. Typically a
    * custom domain mapped to the R2 bucket (e.g. `https://cdn.talklick.com`)
-   * or the bucket's r2.dev preview URL in dev. Returned alongside uploaded
-   * keys so the client can render them.
+   * or the bucket's r2.dev preview URL in dev. Optional — boot succeeds
+   * without it; the upload route refuses uploads with a clean 500 until
+   * it's configured.
    */
-  UPLOADS_PUBLIC_BASE_URL: string;
+  UPLOADS_PUBLIC_BASE_URL?: string;
 
   // Bindings
   /** Static SPA assets (Vite build output). */

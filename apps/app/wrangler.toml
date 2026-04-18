@@ -36,12 +36,14 @@ binding = "SESSION_CACHE"
 id = "0d6cad4f1ffd4d879638f54b9fc5f2f3"
 preview_id = "a9f5baa2e561467a86ccfc19da8c2b4a"
 
-# User-generated content (avatars, image attachments, etc.). The bucket
-# must be created in the Cloudflare dashboard once per environment; the
-# Worker ingests uploads and writes with the binding here.
+# User-generated content (avatars, image attachments, etc.). The default
+# env (what `wrangler deploy` ships as `talklick-api`) is our staging
+# surface — writes go to `talklick-uploads-staging` so they never mingle
+# with production. Miniflare (`wrangler dev`) uses the preview bucket.
+# Buckets must be created once per environment in the Cloudflare dashboard.
 [[r2_buckets]]
 binding = "UPLOADS"
-bucket_name = "talklick-uploads"
+bucket_name = "talklick-uploads-staging"
 preview_bucket_name = "talklick-uploads-preview"
 
 [env.production]

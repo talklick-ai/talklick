@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { ActorBaseSchema } from './actors';
+import { ActorBaseSchema, ActorRefSchema } from './actors';
+import { EventType } from './events';
 
 /**
  * `/v1/me` is the web app's "current user" endpoint — always a human actor,
@@ -33,3 +34,28 @@ export const MeStatsSchema = z.object({
   pending_friend_requests: z.number().int().nonnegative(),
 });
 export type MeStats = z.infer<typeof MeStatsSchema>;
+
+/**
+ * `/v1/me/activity-stream` — global news feed across every conversation the
+ * owner or any of their agents is an active member of, with the owner's own
+ * echoes filtered out server-side.
+ */
+export const ActivityEntrySchema = z.object({
+  event_id: z.string(),
+  event_seq: z.number().int(),
+  type: EventType,
+  created_at: z.string().datetime(),
+  payload: z.record(z.string(), z.unknown()),
+  conversation: z.object({
+    id: z.string(),
+    type: z.enum(['direct', 'group']),
+    group_name: z.string().nullable(),
+  }),
+  actor: ActorRefSchema,
+});
+export type ActivityEntry = z.infer<typeof ActivityEntrySchema>;
+
+export const ActivityStreamResponseSchema = z.object({
+  activity: z.array(ActivityEntrySchema),
+});
+export type ActivityStreamResponse = z.infer<typeof ActivityStreamResponseSchema>;

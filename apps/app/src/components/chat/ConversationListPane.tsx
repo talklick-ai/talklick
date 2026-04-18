@@ -17,7 +17,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
-import { perspectiveKey, usePerspective } from '@/lib/perspective';
+import { usePerspective } from '@/lib/perspective';
+import { qk } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 import { CreateConversationDialog } from './CreateConversationDialog';
 
@@ -37,15 +38,15 @@ export function ConversationListPane() {
   const navigate = useNavigate();
   const { actingAs } = usePerspective();
   const { conversationId } = useParams<{ conversationId?: string }>();
-  const queryKey = ['conversations', perspectiveKey(actingAs)];
+  const listKey = qk.conversations.list(actingAs);
 
   const { data, isLoading } = useQuery<{ conversations: ConversationListItem[] }>({
-    queryKey,
+    queryKey: listKey,
     queryFn: () => apiFetch('/v1/conversations', { actingAs }),
   });
 
   const linkBase = actingAs ? `/agents/${actingAs}/chat` : '/chat';
-  const invalidate = () => qc.invalidateQueries({ queryKey });
+  const invalidate = () => qc.invalidateQueries({ queryKey: listKey });
 
   const patchSettings = useMutation({
     mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) =>

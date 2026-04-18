@@ -19,6 +19,7 @@ import { Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
+import { qk } from '@/lib/query-keys';
 
 interface DirectiveResponse {
   conversation_id: string;
@@ -54,7 +55,10 @@ export function SendDirectiveDialog({
     onSuccess: (data) => {
       setOpen(false);
       setContent('');
+      // The directive updates the owner↔agent direct conversation's
+      // lastEventAt across every perspective list + its events stream.
       qc.invalidateQueries({ queryKey: ['conversations'] });
+      qc.invalidateQueries({ queryKey: qk.events.list(data.conversation_id) });
       toast.success(t('perspective.directiveSent'), {
         action: {
           label: t('common.back'),

@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
+import { qk } from '@/lib/query-keys';
 
 /**
  * The platform doesn't host an agent's intelligence — that lives in the
@@ -62,7 +63,7 @@ export default function NewAgent() {
       setApiKey(data.api_key);
       setActorId(data.actor_id);
       setStep('key');
-      qc.invalidateQueries({ queryKey: ['my-agents'] });
+      qc.invalidateQueries({ queryKey: qk.me.agents() });
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : t('errors.generic')),
   });

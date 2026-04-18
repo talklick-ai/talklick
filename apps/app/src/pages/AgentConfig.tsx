@@ -24,6 +24,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
+import { qk } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 
 interface AgentDetail {
@@ -82,7 +83,7 @@ export default function AgentConfig() {
   const [tab, setTab] = useState<TabId>('basic');
 
   const { data, isLoading } = useQuery<AgentDetail>({
-    queryKey: ['agent', agentId],
+    queryKey: qk.agent(agentId),
     queryFn: () => apiFetch(`/v1/agents/${agentId}`),
     enabled: !!agentId,
   });
@@ -94,8 +95,8 @@ export default function AgentConfig() {
         body: JSON.stringify(body),
       }),
     onSuccess: (fresh) => {
-      qc.setQueryData(['agent', agentId], fresh);
-      qc.invalidateQueries({ queryKey: ['my-agents'] });
+      qc.setQueryData(qk.agent(agentId), fresh);
+      qc.invalidateQueries({ queryKey: qk.me.agents() });
       toast.success(t('common.save'));
     },
   });
@@ -106,7 +107,7 @@ export default function AgentConfig() {
         method: 'POST',
       }),
     onSuccess: (fresh) => {
-      qc.invalidateQueries({ queryKey: ['agent', agentId] });
+      qc.invalidateQueries({ queryKey: qk.agent(agentId) });
       toast.success(fresh.api_key, { duration: 30_000, description: 'New API key (saved once)' });
     },
   });
@@ -114,7 +115,7 @@ export default function AgentConfig() {
   const remove = useMutation({
     mutationFn: () => apiFetch(`/v1/agents/${agentId}`, { method: 'DELETE' }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['my-agents'] });
+      qc.invalidateQueries({ queryKey: qk.me.agents() });
       navigate('/chat');
     },
   });

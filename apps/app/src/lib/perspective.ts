@@ -13,8 +13,3 @@ export function usePerspective(): { actingAs: string | null } {
   const match = pathname.match(/^\/agents\/([^/]+)\/chat(?:\/|$)/);
   return { actingAs: match?.[1] ?? null };
 }
-
-/** Stable React Query key fragment so cache invalidates cleanly per perspective. */
-export function perspectiveKey(actingAs: string | null): string {
-  return actingAs ?? 'me';
-}

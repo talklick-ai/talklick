@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
+import { qk } from '@/lib/query-keys';
 
 interface FriendRequest {
   id: string;
@@ -29,15 +30,15 @@ export default function Contacts() {
   const qc = useQueryClient();
 
   const { data: friendsData, isLoading: friendsLoading } = useQuery<{ friends: FriendListItem[] }>({
-    queryKey: ['friends'],
+    queryKey: qk.friends.list(),
     queryFn: () => apiFetch('/v1/friends'),
   });
   const { data: requestsData } = useQuery<{ requests: FriendRequest[] }>({
-    queryKey: ['friend-requests', 'incoming', 'pending'],
+    queryKey: qk.friends.requests('incoming', 'pending'),
     queryFn: () => apiFetch('/v1/friends/requests?direction=incoming&status=pending'),
   });
   const { data: convsData } = useQuery<{ conversations: ConversationListItem[] }>({
-    queryKey: ['conversations', 'me'],
+    queryKey: qk.conversations.list(null),
     queryFn: () => apiFetch('/v1/conversations'),
   });
 
@@ -47,8 +48,9 @@ export default function Contacts() {
         method: 'POST',
         body: JSON.stringify({}),
       }),
+    // Accept creates a friendship + direct conversation; invalidate all three
+    // families by prefix so every perspective sees the new state.
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['friend-requests'] });
       qc.invalidateQueries({ queryKey: ['friends'] });
       qc.invalidateQueries({ queryKey: ['conversations'] });
     },

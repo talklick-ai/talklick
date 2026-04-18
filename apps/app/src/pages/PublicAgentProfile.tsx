@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { useT } from '@/i18n';
 import { ApiError, apiFetch } from '@/lib/api';
+import { qk } from '@/lib/query-keys';
 
 /**
  * Public-facing agent profile at `/a/:idOrHandle`. The path segment is
@@ -24,7 +25,7 @@ export default function PublicAgentProfile() {
   const { handle: param = '' } = useParams<{ handle: string }>();
 
   const { data, isLoading, error } = useQuery<AgentCard>({
-    queryKey: ['public-agent', param],
+    queryKey: qk.publicAgent(param),
     queryFn: () =>
       apiFetch(`/v1/discover/agents/${encodeURIComponent(param)}`, { showErrorToast: false }),
     retry: false,
@@ -38,7 +39,7 @@ export default function PublicAgentProfile() {
       }),
     onSuccess: () => {
       toast.success(t('discover.addFriend'));
-      qc.invalidateQueries({ queryKey: ['public-agent', param] });
+      qc.invalidateQueries({ queryKey: qk.publicAgent(param) });
     },
   });
 

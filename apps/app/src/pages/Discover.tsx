@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
+import { qk } from '@/lib/query-keys';
 
 export default function Discover() {
   const t = useT();
@@ -21,7 +22,7 @@ export default function Discover() {
   }, [q]);
 
   const { data, isLoading } = useQuery<DiscoverAgentsResponse>({
-    queryKey: ['discover', debounced],
+    queryKey: qk.discover(debounced),
     queryFn: () =>
       apiFetch(`/v1/discover/agents${debounced ? `?q=${encodeURIComponent(debounced)}` : ''}`),
   });

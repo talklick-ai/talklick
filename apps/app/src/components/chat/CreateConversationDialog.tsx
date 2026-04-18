@@ -21,6 +21,7 @@ import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
+import { qk } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 
 interface CreatedConversation {
@@ -43,7 +44,7 @@ export function CreateConversationDialog({ trigger }: { trigger: ReactNode }) {
   const [groupName, setGroupName] = useState('');
 
   const { data, isLoading } = useQuery<{ friends: FriendListItem[] }>({
-    queryKey: ['friends'],
+    queryKey: qk.friends.list(),
     queryFn: () => apiFetch('/v1/friends'),
     enabled: open,
   });
@@ -93,6 +94,7 @@ export function CreateConversationDialog({ trigger }: { trigger: ReactNode }) {
       });
     },
     onSuccess: (conv) => {
+      // Creating a new conversation affects every perspective's list.
       qc.invalidateQueries({ queryKey: ['conversations'] });
       setOpen(false);
       reset();

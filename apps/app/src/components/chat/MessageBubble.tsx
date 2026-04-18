@@ -15,7 +15,8 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
-import { perspectiveKey, usePerspective } from '@/lib/perspective';
+import { usePerspective } from '@/lib/perspective';
+import { qk } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 
 interface Props {
@@ -32,7 +33,7 @@ export function MessageBubble({ event, isMine = false }: Props) {
   const canWithdraw = isMine && !event.withdrawn_at && ageSec <= MESSAGE_WITHDRAW_WINDOW_SEC;
 
   const invalidateEvents = () =>
-    qc.invalidateQueries({ queryKey: ['events', perspectiveKey(actingAs), event.conversation_id] });
+    qc.invalidateQueries({ queryKey: qk.events.list(event.conversation_id) });
 
   const react = useMutation({
     mutationFn: (type: ReactionType) =>

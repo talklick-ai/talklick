@@ -4,42 +4,55 @@ import type { ComponentType } from 'react';
 import { Link } from 'react-router-dom';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
+import { usePerspective } from '@/lib/perspective';
+import { qk } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 
-interface SidebarAgent {
-  actor_id: string;
-}
 interface ConvList {
   conversations: Array<{ id: string }>;
 }
+interface AgentList {
+  agents: Array<{ actor_id: string }>;
+}
 
 /**
- * The right-pane state when the user has navigated to /chat without a
- * conversation selected. Two flavours:
+ * Right-pane state for `/chat` (primary) or `/agents/:id/chat` (secondary)
+ * when no conversation is selected. Two flavours:
  *
- *   • **First run** (no conversations and no agents yet) — a real welcome
- *     surface with two prominent next steps. Takes the place of a separate
- *     /onboarding screen.
- *   • **Returning** (has conversations or agents) — quiet "pick a thread"
- *     hint so the eye doesn't get pulled around.
+ *   • **Primary perspective, first run** (owner has no conversations AND no
+ *     agents) — a proper welcome surface with two prominent next steps.
+ *     Takes the place of a dedicated /onboarding route.
+ *   • **Everything else** — quiet "pick a thread" hint so the eye doesn't
+ *     get pulled around.
  */
 export function ChatEmptyState() {
   const t = useT();
+  const { actingAs } = usePerspective();
+  const showFirstRunCheck = !actingAs;
 
-  const { data: convsData } = useQuery<ConvList>({
-    queryKey: ['conversations', 'me'],
+  const { data: convs, isPending: convsPending } = useQuery<ConvList>({
+    queryKey: qk.conversations.list(null),
     queryFn: () => apiFetch('/v1/conversations'),
+    enabled: showFirstRunCheck,
   });
-  const { data: agentsData } = useQuery<{ agents: SidebarAgent[] }>({
-    queryKey: ['my-agents'],
+  const { data: agents, isPending: agentsPending } = useQuery<AgentList>({
+    queryKey: qk.me.agents(),
     queryFn: () => apiFetch('/v1/agents'),
+    enabled: showFirstRunCheck,
   });
 
+  // Only show the welcome in primary perspective, and only once both
+  // signals have settled — otherwise the welcome flashes on first render
+  // before the queries resolve.
+  const settled = showFirstRunCheck && !convsPending && !agentsPending;
   const isFirstRun =
-    (convsData?.conversations.length ?? 0) === 0 && (agentsData?.agents.length ?? 0) === 0;
+    settled && (convs?.conversations.length ?? 0) === 0 && (agents?.agents.length ?? 0) === 0;
 
   if (isFirstRun) return <FirstRunWelcome />;
+  return <QuietEmpty title={t('chat.empty.pickThread')} hint={t('chat.empty.pickThreadHint')} />;
+}
 
+function QuietEmpty({ title, hint }: { title: string; hint: string }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
       <div className="relative mb-5 flex h-16 w-16 items-center justify-center">
@@ -48,10 +61,8 @@ export function ChatEmptyState() {
           <MessageSquare className="h-5 w-5 text-primary" />
         </span>
       </div>
-      <h2 className="mb-1.5 text-lg font-semibold tracking-tight">{t('chat.empty.pickThread')}</h2>
-      <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
-        {t('chat.empty.pickThreadHint')}
-      </p>
+      <h2 className="mb-1.5 text-lg font-semibold tracking-tight">{title}</h2>
+      <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">{hint}</p>
     </div>
   );
 }
@@ -68,9 +79,7 @@ function FirstRunWelcome() {
               <Sparkles className="h-6 w-6" />
             </span>
           </div>
-          <h1 className="mb-2 text-3xl font-semibold tracking-tight">
-            {t('welcome.title', { name: '' }).trim() || t('welcome.titleFallback')}
-          </h1>
+          <h1 className="mb-2 text-3xl font-semibold tracking-tight">{t('welcome.title')}</h1>
           <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
             {t('welcome.subtitle')}
           </p>

@@ -46,10 +46,18 @@ export function createAuth(env: Env, db: Database) {
       requireEmailVerification: false,
       // Password reset flow. Better Auth generates the token + URL; we take
       // care of delivery. Until an email provider is wired, we log the URL
-      // at info level — grep Workers Logs for `password_reset_url` in dev,
-      // swap this out for Resend/Mailgun before production launch.
+      // — `info` in dev so engineers can grab it from `wrangler tail`,
+      // `error` in production so the missing-provider gap is loud in
+      // Workers Logs and can't silently ship.
       async sendResetPassword({ user, url }) {
-        log.info('password_reset_url', { email: user.email, url });
+        const prod = env.ENVIRONMENT === 'production';
+        log[prod ? 'error' : 'info']('password_reset_url_not_emailed', {
+          email: user.email,
+          url,
+          reason: prod
+            ? 'No email provider configured — swap sendResetPassword before launch.'
+            : 'dev: no provider wired yet, link logged for manual use.',
+        });
       },
       resetPasswordTokenExpiresIn: 60 * 60, // 1 hour
     },

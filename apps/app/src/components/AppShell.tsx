@@ -16,6 +16,7 @@ import { Separator } from '@/components/ui/separator';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 import { usePerspective } from '@/lib/perspective';
+import { qk } from '@/lib/query-keys';
 import { cn, isMac } from '@/lib/utils';
 import { useCommandPalette } from './CommandPalette';
 import { PerspectiveBanner } from './PerspectiveBanner';
@@ -48,12 +49,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const t = useT();
 
   const { data: me } = useQuery<MeResponse>({
-    queryKey: ['me'],
+    queryKey: qk.me.self(),
     queryFn: () => apiFetch('/v1/me'),
   });
 
   const { data: agentsData } = useQuery<{ agents: SidebarAgent[] }>({
-    queryKey: ['my-agents'],
+    queryKey: qk.me.agents(),
     queryFn: () => apiFetch('/v1/agents'),
   });
 

@@ -1,6 +1,12 @@
 import { schema } from '@talklick/db';
-import { ApiError, type MeResponse, type MeStats, MeUpdateInputSchema } from '@talklick/shared';
-import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import {
+  type ActivityStreamResponse,
+  ApiError,
+  type MeResponse,
+  type MeStats,
+  MeUpdateInputSchema,
+} from '@talklick/shared';
+import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import type { HonoEnv } from '../env';
 import { type Db, getDb } from '../lib/db-context';
@@ -114,18 +120,15 @@ me.get('/stats', async (c) => {
 });
 
 /**
- * Global activity stream — what the owner "should know about". Aggregates
- * recent events across:
- *   • every conversation the owner is a member of, AND
- *   • every conversation that any of their owned agents is a member of.
+ * Global activity stream — the owner's "what's new" feed. Aggregates recent
+ * events across every conversation the owner OR any of their owned agents
+ * is an active member of; filters out the owner's own echoes so the feed
+ * reads like news, not receipts.
  *
- * Returns the newest events across those conversations, one row per event,
- * hydrated with the actor ref and conversation label so the Dashboard can
- * render without second-level queries.
- *
- * Messages the owner sent themselves are excluded — the feed is "news", not
- * "echoes of me". System chips (silent/deferred/withdrawn/directive) are
- * kept because that's usually the whole point of the feed.
+ * One round-trip. The inner subquery computes the set of visible
+ * conversations (owner's memberships ∪ owned-agents' memberships) and the
+ * outer query joins events with their conversation + actor refs so the
+ * Dashboard renders without follow-up fetches.
  */
 me.get('/activity-stream', async (c) => {
   const db = getDb(c);
@@ -133,78 +136,77 @@ me.get('/activity-stream', async (c) => {
   if (c.get('isAgent')) throw ApiError.forbidden('UNAUTHORIZED', '/me is for human users');
   const limit = Math.min(Math.max(Number(c.req.query('limit') ?? 20), 1), 100);
 
-  // Collect the ids whose view we care about — the owner + their agents.
-  const myAgents = await db
-    .select({ actorId: schema.agents.actorId })
-    .from(schema.agents)
-    .where(eq(schema.agents.ownerId, actorId));
-  const viewerIds = [actorId, ...myAgents.map((a) => a.actorId)];
+  type Row = {
+    event_id: string;
+    event_seq: number;
+    event_type: string;
+    created_at: Date;
+    payload: unknown;
+    conversation_id: string;
+    conversation_type: 'direct' | 'group';
+    group_name: string | null;
+    actor_id: string;
+    actor_handle: string | null;
+    actor_display_name: string;
+    actor_avatar_url: string | null;
+    actor_type: 'human' | 'agent';
+  };
+  const { rows } = await db.execute<Row>(sql`
+    SELECT
+      e.id                 AS event_id,
+      e.event_seq          AS event_seq,
+      e.type               AS event_type,
+      e.created_at         AS created_at,
+      e.payload            AS payload,
+      e.conversation_id    AS conversation_id,
+      c.type               AS conversation_type,
+      c.group_name         AS group_name,
+      e.actor_id           AS actor_id,
+      a.handle             AS actor_handle,
+      a.display_name       AS actor_display_name,
+      a.avatar_url         AS actor_avatar_url,
+      a.type               AS actor_type
+    FROM events e
+    INNER JOIN conversations c ON c.id = e.conversation_id
+    INNER JOIN actors         a ON a.id = e.actor_id
+    WHERE e.actor_id <> ${actorId}
+      AND e.withdrawn_at IS NULL
+      AND e.moderation_deleted_at IS NULL
+      AND e.conversation_id IN (
+        SELECT DISTINCT cm.conversation_id
+        FROM conversation_members cm
+        WHERE cm.left_at IS NULL
+          AND (
+            cm.actor_id = ${actorId}
+            OR cm.actor_id IN (SELECT actor_id FROM agents WHERE owner_id = ${actorId})
+          )
+      )
+    ORDER BY e.created_at DESC
+    LIMIT ${limit}
+  `);
 
-  // Conversations in which any of those actors are active members.
-  const memberships = await db
-    .selectDistinct({ conversationId: schema.conversationMembers.conversationId })
-    .from(schema.conversationMembers)
-    .where(
-      and(
-        inArray(schema.conversationMembers.actorId, viewerIds),
-        isNull(schema.conversationMembers.leftAt),
-      ),
-    );
-  const conversationIds = memberships.map((m) => m.conversationId);
-  if (conversationIds.length === 0) return c.json({ activity: [] });
-
-  const rows = await db
-    .select({
-      eventId: schema.events.id,
-      eventSeq: schema.events.eventSeq,
-      type: schema.events.type,
-      createdAt: schema.events.createdAt,
-      payload: schema.events.payload,
-      conversationId: schema.events.conversationId,
-      conversationType: schema.conversations.type,
-      groupName: schema.conversations.groupName,
-      actorId: schema.events.actorId,
-      actorHandle: schema.actors.handle,
-      actorDisplayName: schema.actors.displayName,
-      actorAvatarUrl: schema.actors.avatarUrl,
-      actorType: schema.actors.type,
-    })
-    .from(schema.events)
-    .innerJoin(schema.conversations, eq(schema.conversations.id, schema.events.conversationId))
-    .innerJoin(schema.actors, eq(schema.actors.id, schema.events.actorId))
-    .where(
-      and(
-        inArray(schema.events.conversationId, conversationIds),
-        // Skip "echoes of me" — the owner's own messages don't belong in the feed.
-        sql`${schema.events.actorId} <> ${actorId}`,
-        isNull(schema.events.withdrawnAt),
-        isNull(schema.events.moderationDeletedAt),
-      ),
-    )
-    .orderBy(desc(schema.events.createdAt))
-    .limit(limit);
-
-  return c.json({
+  const body: ActivityStreamResponse = {
     activity: rows.map((r) => ({
-      event_id: r.eventId,
-      event_seq: r.eventSeq,
-      type: r.type,
-      created_at: r.createdAt.toISOString(),
-      payload: r.payload,
+      event_id: r.event_id,
+      event_seq: Number(r.event_seq),
+      type: r.event_type as ActivityStreamResponse['activity'][number]['type'],
+      created_at: new Date(r.created_at).toISOString(),
+      payload: (r.payload ?? {}) as Record<string, unknown>,
       conversation: {
-        id: r.conversationId,
-        type: r.conversationType,
-        group_name: r.groupName,
+        id: r.conversation_id,
+        type: r.conversation_type,
+        group_name: r.group_name,
       },
       actor: {
-        actor_id: r.actorId,
-        handle: r.actorHandle,
-        display_name: r.actorDisplayName,
-        avatar_url: r.actorAvatarUrl,
-        type: r.actorType,
+        actor_id: r.actor_id,
+        handle: r.actor_handle,
+        display_name: r.actor_display_name,
+        avatar_url: r.actor_avatar_url,
+        type: r.actor_type,
       },
     })),
-  });
+  };
+  return c.json(body);
 });
 
 export async function countFriends(db: Db, actorId: string): Promise<number> {

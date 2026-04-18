@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { LOCALES, type Locale, useT, useTranslation } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 import { authClient } from '@/lib/auth';
+import { qk } from '@/lib/query-keys';
 
 export default function Settings() {
   const t = useT();
@@ -18,7 +19,7 @@ export default function Settings() {
   const { theme, setTheme } = useTheme();
 
   const { data: me } = useQuery<MeResponse>({
-    queryKey: ['me'],
+    queryKey: qk.me.self(),
     queryFn: () => apiFetch('/v1/me'),
   });
 
@@ -41,7 +42,7 @@ export default function Settings() {
         }),
       }),
     onSuccess: (fresh) => {
-      qc.setQueryData(['me'], fresh);
+      qc.setQueryData(qk.me.self(), fresh);
       toast.success(t('common.save'));
     },
   });

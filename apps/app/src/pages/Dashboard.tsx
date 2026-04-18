@@ -1,4 +1,9 @@
-import type { AgentHandlingMode, EventType, MeStats } from '@talklick/shared';
+import type {
+  ActivityEntry,
+  ActivityStreamResponse,
+  AgentHandlingMode,
+  MeStats,
+} from '@talklick/shared';
 import { useQuery } from '@tanstack/react-query';
 import { formatDistanceToNowStrict } from 'date-fns';
 import {
@@ -22,6 +27,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
+import { qk } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 
 interface OwnedAgent {
@@ -32,21 +38,6 @@ interface OwnedAgent {
   updated_at: string;
 }
 
-interface ActivityEntry {
-  event_id: string;
-  type: EventType;
-  created_at: string;
-  payload: Record<string, unknown>;
-  conversation: { id: string; type: 'direct' | 'group'; group_name: string | null };
-  actor: {
-    actor_id: string;
-    handle: string | null;
-    display_name: string;
-    avatar_url: string | null;
-    type: 'human' | 'agent';
-  };
-}
-
 /** Modes that require owner intervention to resume. */
 const NEEDS_ATTENTION: readonly AgentHandlingMode[] = ['paused', 'auto_paused', 'auto_suspended'];
 
@@ -54,17 +45,17 @@ export default function Dashboard() {
   const t = useT();
 
   const { data: stats } = useQuery<MeStats>({
-    queryKey: ['me-stats'],
+    queryKey: qk.me.stats(),
     queryFn: () => apiFetch('/v1/me/stats'),
   });
 
   const { data: agentsData } = useQuery<{ agents: OwnedAgent[] }>({
-    queryKey: ['my-agents'],
+    queryKey: qk.me.agents(),
     queryFn: () => apiFetch('/v1/agents'),
   });
 
-  const { data: activity } = useQuery<{ activity: ActivityEntry[] }>({
-    queryKey: ['me-activity'],
+  const { data: activity } = useQuery<ActivityStreamResponse>({
+    queryKey: qk.me.activity(),
     queryFn: () => apiFetch('/v1/me/activity-stream?limit=20'),
   });
 
