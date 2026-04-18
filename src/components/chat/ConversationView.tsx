@@ -1,7 +1,7 @@
 import type { Event, MeResponse } from '@shared';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, MoreHorizontal } from 'lucide-react';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 import { useConversationSocket } from '@/lib/conversation-socket';
@@ -37,8 +37,16 @@ interface ConversationDetail {
   };
 }
 
+/** Shape of the list query we optimistically mutate to clear the red dot
+ *  the moment the view opens. Kept local so ConversationView doesn't reach
+ *  into ConversationListPane's types. */
+interface ConversationListCache {
+  conversations: Array<{ id: string; unread_count: number }>;
+}
+
 export function ConversationView({ conversationId }: { conversationId: string }) {
   const t = useT();
+  const qc = useQueryClient();
   const { actingAs } = usePerspective();
   const [infoOpen, setInfoOpen] = useState(false);
 
@@ -86,6 +94,68 @@ export function ConversationView({ conversationId }: { conversationId: string })
 
   const myMembership = detail?.members.find((m) => m.actor_id === myActorId && m.left_at === null);
   const myRole = myMembership?.role ?? 'member';
+
+  // ─── Mark-as-read ───────────────────────────────────────────────────
+  //
+  // "Reading" = the owner (primary perspective) or the agent itself
+  // actually looking at the messages. Owner-as-agent (secondary
+  // perspective) is read-only — the worker would 403
+  // ACTING_AS_FORBIDDEN on the PATCH, so we short-circuit client-side
+  // too for a clean UX.
+  //
+  // Trigger fires whenever:
+  //   • the conversation opens with events loaded,
+  //   • a new real-time event pushes the seq forward,
+  //   • the user refocuses the tab with pending seq bumps,
+  // and only when the tab is actually visible — we don't want to quietly
+  // "read" messages that arrived while the user was in a different app.
+  //
+  // `markedRef` gates against re-sending the same seq. The server adds a
+  // `GREATEST(current, incoming)` so concurrent writes can't roll the
+  // frontier backwards, but the ref also saves us a redundant request.
+  const maxSeenSeq = sortedEvents[sortedEvents.length - 1]?.event_seq ?? null;
+  const markedRef = useRef<number | null>(null);
+  const markRead = useMutation({
+    mutationFn: (seq: number) =>
+      apiFetch(`/v1/conversations/${conversationId}/my-settings`, {
+        method: 'PATCH',
+        body: JSON.stringify({ last_read_event_seq: seq }),
+      }),
+  });
+
+  const maybeMarkRead = useCallback(() => {
+    if (actingAs) return;
+    if (maxSeenSeq === null) return;
+    if (document.visibilityState !== 'visible') return;
+    if (markedRef.current !== null && markedRef.current >= maxSeenSeq) return;
+    markedRef.current = maxSeenSeq;
+
+    // Optimistic: drop the list row's unread_count to 0 immediately so the
+    // badge disappears the moment the user clicks in — no round-trip wait.
+    qc.setQueryData<ConversationListCache>(qk.conversations.list(actingAs), (prev) =>
+      prev
+        ? {
+            ...prev,
+            conversations: prev.conversations.map((conv) =>
+              conv.id === conversationId ? { ...conv, unread_count: 0 } : conv,
+            ),
+          }
+        : prev,
+    );
+    markRead.mutate(maxSeenSeq);
+  }, [actingAs, conversationId, maxSeenSeq, markRead, qc]);
+
+  // Fire when the effect's deps change — new conversation, new events, etc.
+  useEffect(() => {
+    maybeMarkRead();
+  }, [maybeMarkRead]);
+
+  // And again when the user tabs back in: `visibilityState` is read from
+  // the document at call time, not as a dep, so we wire a listener.
+  useEffect(() => {
+    document.addEventListener('visibilitychange', maybeMarkRead);
+    return () => document.removeEventListener('visibilitychange', maybeMarkRead);
+  }, [maybeMarkRead]);
 
   return (
     <div className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden">

@@ -120,7 +120,7 @@ me.get('/stats', async (c) => {
            ON m.conversation_id = e.conversation_id
           AND m.actor_id = ${actorId}
           AND m.left_at IS NULL
-         WHERE e.event_seq > COALESCE(m.last_read_event_id, 0)
+         WHERE e.event_seq > COALESCE(m.last_read_event_seq, 0)
            AND e.actor_id <> ${actorId}
            AND e.withdrawn_at IS NULL
            AND e.moderation_deleted_at IS NULL)                                              AS unread_count,
@@ -239,7 +239,7 @@ export async function countUnread(sql: Sql, actorId: string): Promise<number> {
         ON m.conversation_id = e.conversation_id
        AND m.actor_id = ${actorId}
        AND m.left_at IS NULL
-      WHERE e.event_seq > COALESCE(m.last_read_event_id, 0)
+      WHERE e.event_seq > COALESCE(m.last_read_event_seq, 0)
         AND e.actor_id <> ${actorId}
         AND e.withdrawn_at IS NULL
         AND e.moderation_deleted_at IS NULL`;

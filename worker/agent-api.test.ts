@@ -184,6 +184,83 @@ describe('conversations + events (Bob Helper end-to-end)', () => {
   });
 });
 
+/**
+ * Read state — Bob Helper just received a message from Butler (earlier in
+ * this file). His list should surface `unread_count ≥ 1` until he marks
+ * the conversation read via PATCH, after which it drops to 0. Monotonic
+ * `GREATEST` on the server means a stale lower `last_read_event_seq`
+ * can never roll the frontier back, and the same seq twice is a no-op.
+ */
+describe('read state — unread_count + mark-as-read', () => {
+  async function unreadForConv(convId: string): Promise<number> {
+    const { body } = await callJson<{
+      conversations: Array<{ id: string; unread_count: number }>;
+    }>('/v1/conversations', { apiKey: bobHelper });
+    const row = body.conversations.find((c) => c.id === convId);
+    if (!row) throw new Error(`conversation ${convId} missing from Bob Helper's list`);
+    return row.unread_count;
+  }
+
+  it("GET /v1/conversations reports Bob Helper's unread_count ≥ 1 pre-read", async () => {
+    if (!scratch.bobButlerConvId) throw new Error('prev test did not set convId');
+    const unread = await unreadForConv(scratch.bobButlerConvId);
+    // Butler sent a `message.text` earlier in this suite, and Bob Helper
+    // hasn't patched his read frontier yet, so the fixture requires a
+    // clean DB (`pnpm db:reset` before the suite — test-helpers.ts says
+    // this in its file docstring). Stale direct-chat reuse from an old
+    // run would return 0 here.
+    expect(unread).toBeGreaterThanOrEqual(1);
+  });
+
+  it('PATCH /my-settings { last_read_event_seq: maxSeq } drops unread_count to 0', async () => {
+    if (!scratch.bobButlerConvId) throw new Error('prev test did not set convId');
+    const convId = scratch.bobButlerConvId;
+
+    // Pull the latest event_seq in the conversation — that's what the
+    // client would send.
+    const { body: eventsBody } = await callJson<{
+      events: Array<{ event_seq: number }>;
+    }>(`/v1/conversations/${convId}/events?limit=200`, { apiKey: bobHelper });
+    const maxSeq = Math.max(...eventsBody.events.map((e) => e.event_seq));
+    expect(maxSeq).toBeGreaterThan(0);
+
+    const patchRes = await callJson(`/v1/conversations/${convId}/my-settings`, {
+      apiKey: bobHelper,
+      method: 'PATCH',
+      body: { last_read_event_seq: maxSeq },
+    });
+    expect(patchRes.status).toBe(204);
+
+    const unreadAfter = await unreadForConv(convId);
+    expect(unreadAfter).toBe(0);
+  });
+
+  it('PATCH the same seq twice is idempotent (no 409, unread stays 0)', async () => {
+    if (!scratch.bobButlerConvId) throw new Error('prev test did not set convId');
+    const convId = scratch.bobButlerConvId;
+    // Re-sending the same (or any) seq we've already passed should always
+    // 204 and leave the counter alone. The GREATEST guarantees it.
+    const again = await callJson(`/v1/conversations/${convId}/my-settings`, {
+      apiKey: bobHelper,
+      method: 'PATCH',
+      body: { last_read_event_seq: 1 },
+    });
+    expect(again.status).toBe(204);
+    expect(await unreadForConv(convId)).toBe(0);
+  });
+
+  it('GET /v1/conversations/:id surfaces my_settings.last_read_event_seq', async () => {
+    // After the mark-read above, the detail endpoint must report the seq
+    // back so a fresh client can skip redundant PATCHes on mount.
+    if (!scratch.bobButlerConvId) throw new Error('prev test did not set convId');
+    const { status, body } = await callJson<{
+      my_settings: { last_read_event_seq: number | null };
+    }>(`/v1/conversations/${scratch.bobButlerConvId}`, { apiKey: bobHelper });
+    expect(status).toBe(200);
+    expect(body.my_settings.last_read_event_seq).toBeGreaterThanOrEqual(1);
+  });
+});
+
 describe('friends + discovery', () => {
   it('GET /v1/friends returns an array', async () => {
     const { status, body } = await callJson<{ friends: unknown[] }>('/v1/friends', {

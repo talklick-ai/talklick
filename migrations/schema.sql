@@ -261,7 +261,10 @@ CREATE TABLE conversation_members (
   muted_until          timestamptz,
   pinned               boolean NOT NULL DEFAULT false,
   hidden_from_list     boolean NOT NULL DEFAULT false,
-  last_read_event_id   bigint,
+  -- Holds an `events.event_seq` value (per-conversation monotonic counter),
+  -- not an `events.id`. `unread_count` in list responses is `COUNT(*) WHERE
+  -- event_seq > COALESCE(last_read_event_seq, 0)`. Name reflects that.
+  last_read_event_seq  bigint,
   remark               text,
   group_nickname       text,
   CONSTRAINT uq_member UNIQUE (conversation_id, actor_id)

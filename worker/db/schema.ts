@@ -175,7 +175,7 @@ export interface DbConversationMember {
   muted_until: string | null;
   pinned: boolean;
   hidden_from_list: boolean;
-  last_read_event_id: number | null;
+  last_read_event_seq: number | null;
   remark: string | null;
   group_nickname: string | null;
 }

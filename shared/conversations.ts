@@ -28,7 +28,7 @@ export const ConversationMySettingsSchema = z.object({
   hidden_from_list: z.boolean(),
   remark: z.string().nullable(),
   group_nickname: z.string().nullable(),
-  last_read_event_id: z.number().int().nullable(),
+  last_read_event_seq: z.number().int().nullable(),
 });
 export type ConversationMySettings = z.infer<typeof ConversationMySettingsSchema>;
 
@@ -95,6 +95,10 @@ export const UpdateMySettingsInputSchema = z.object({
   hidden_from_list: z.boolean().optional(),
   remark: z.string().max(100).nullable().optional(),
   group_nickname: z.string().max(32).nullable().optional(),
+  /** Caller's own read frontier — `events.event_seq` of the most recent
+   *  event they've seen. PATCH applies `GREATEST(current, incoming)` so
+   *  out-of-order / concurrent updates are monotonic and idempotent. */
+  last_read_event_seq: z.number().int().nonnegative().optional(),
 });
 export type UpdateMySettingsInput = z.infer<typeof UpdateMySettingsInputSchema>;
 

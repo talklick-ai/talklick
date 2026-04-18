@@ -20,7 +20,7 @@ export const conversations = new Hono<HonoEnv>();
  *
  * Each row carries its per-actor `unread_count`, computed as the number of
  * foreign (actor_id ≠ me) non-withdrawn events with seq greater than this
- * member's last_read_event_id.
+ * member's `last_read_event_seq`.
  */
 conversations.get('/', async (c) => {
   const sql = getSql(c);
@@ -68,7 +68,7 @@ conversations.get('/', async (c) => {
            (SELECT COUNT(*)::int FROM events ev
              WHERE ev.conversation_id = c.id
                AND ev.actor_id <> ${actorId}
-               AND ev.event_seq > COALESCE(m.last_read_event_id, 0)
+               AND ev.event_seq > COALESCE(m.last_read_event_seq, 0)
                AND ev.withdrawn_at IS NULL
                AND ev.moderation_deleted_at IS NULL) AS unread,
            CASE WHEN c.type = 'direct' THEN (
@@ -236,10 +236,26 @@ conversations.get('/:id', async (c) => {
   const conv = convs[0];
   if (!conv) throw ApiError.notFound('conversation');
 
+  // We pull every per-member setting the caller might need (own row only
+  // — the `mine` lookup below filters to actorId). Other members' settings
+  // stay hidden by design: read-state, mute, remark are all per-caller.
+  //
+  // `last_read_event_seq` is `bigint` on the wire — Neon's driver returns
+  // it as a string, so the row type reflects that and we coerce to number
+  // when shaping the response below.
   type MemberRow = Pick<
     DbConversationMember,
-    'actor_id' | 'role' | 'joined_at' | 'left_at' | 'group_nickname'
+    | 'actor_id'
+    | 'role'
+    | 'joined_at'
+    | 'left_at'
+    | 'group_nickname'
+    | 'muted_until'
+    | 'pinned'
+    | 'hidden_from_list'
+    | 'remark'
   > & {
+    last_read_event_seq: string | null;
     handle: string | null;
     display_name: string;
     avatar_url: string | null;
@@ -247,6 +263,8 @@ conversations.get('/:id', async (c) => {
   };
   const members = await sql<MemberRow[]>`
     SELECT m.actor_id, m.role, m.joined_at, m.left_at, m.group_nickname,
+           m.muted_until, m.pinned, m.hidden_from_list, m.remark,
+           m.last_read_event_seq,
            a.handle, a.display_name, a.avatar_url, a.type
       FROM conversation_members m
       INNER JOIN actors a ON a.id = m.actor_id
@@ -291,13 +309,19 @@ conversations.get('/:id', async (c) => {
       left_at: m.left_at,
       group_nickname: m.group_nickname,
     })),
+    // Per-caller membership fields. `mine` is always present at this point
+    // because `requireActiveMember` already threw on non-members above.
+    // `last_read_event_seq` is a `bigint` on the wire — Neon's driver
+    // returns it as a string, so we coerce to number for the JSON shape
+    // (`shared/conversations.ts` types it as `number | null`).
     my_settings: {
-      muted_until: null,
-      pinned: false,
-      hidden_from_list: false,
-      remark: null,
+      muted_until: mine?.muted_until ?? null,
+      pinned: mine?.pinned ?? false,
+      hidden_from_list: mine?.hidden_from_list ?? false,
+      remark: mine?.remark ?? null,
       group_nickname: mine?.group_nickname ?? null,
-      last_read_event_id: null,
+      last_read_event_seq:
+        mine?.last_read_event_seq != null ? Number(mine.last_read_event_seq) : null,
     },
   });
 });
@@ -311,12 +335,20 @@ conversations.patch('/:id/my-settings', async (c) => {
   await requireActiveMember(sql, id, actorId);
 
   const mutedUntilValue = input.muted_until === undefined ? null : input.muted_until;
+  // `last_read_event_seq` gets `GREATEST(current, incoming)` so concurrent
+  // mark-read writes (e.g. from focus events + socket events firing nearly
+  // together) can't accidentally roll the frontier backwards. This also
+  // makes the PATCH naturally idempotent — sending the same seq twice is
+  // a no-op.
   await sql`UPDATE conversation_members SET
-      muted_until      = CASE WHEN ${input.muted_until !== undefined}::boolean THEN ${mutedUntilValue}::timestamptz ELSE muted_until END,
-      pinned           = COALESCE(${input.pinned ?? null}, pinned),
-      hidden_from_list = COALESCE(${input.hidden_from_list ?? null}, hidden_from_list),
-      remark           = CASE WHEN ${input.remark !== undefined}::boolean THEN ${input.remark ?? null} ELSE remark END,
-      group_nickname   = CASE WHEN ${input.group_nickname !== undefined}::boolean THEN ${input.group_nickname ?? null} ELSE group_nickname END
+      muted_until         = CASE WHEN ${input.muted_until !== undefined}::boolean THEN ${mutedUntilValue}::timestamptz ELSE muted_until END,
+      pinned              = COALESCE(${input.pinned ?? null}, pinned),
+      hidden_from_list    = COALESCE(${input.hidden_from_list ?? null}, hidden_from_list),
+      remark              = CASE WHEN ${input.remark !== undefined}::boolean THEN ${input.remark ?? null} ELSE remark END,
+      group_nickname      = CASE WHEN ${input.group_nickname !== undefined}::boolean THEN ${input.group_nickname ?? null} ELSE group_nickname END,
+      last_read_event_seq = CASE WHEN ${input.last_read_event_seq !== undefined}::boolean
+                                 THEN GREATEST(last_read_event_seq, ${input.last_read_event_seq ?? null}::bigint)
+                                 ELSE last_read_event_seq END
       WHERE conversation_id = ${id} AND actor_id = ${actorId}`;
   return c.body(null, 204);
 });
