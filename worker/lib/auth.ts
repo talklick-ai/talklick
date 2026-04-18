@@ -62,9 +62,14 @@ export function createAuth(c: Context<HonoEnv>) {
 
     database: pool,
 
-    // Map Better Auth's default camelCase schema onto our snake_case
-    // columns, and keep its tables in `public.auth_*` (no separate schema
-    // — Kysely adapter is schema-agnostic).
+    // ──────────────────────────────────────────────────────────────────
+    // Third-party adapter translation — do NOT adopt BA's casing anywhere
+    // else in the codebase. Our convention is `wire = snake, code = camel`
+    // (see docs/conventions/naming.md); Better Auth's Kysely adapter
+    // defaults to camelCase + schema-agnostic table lookups, so we map
+    // that to our snake_case columns and the `public.auth_*` tables here.
+    // Everything OUTSIDE this `createAuth` stays pure snake on the wire.
+    // ──────────────────────────────────────────────────────────────────
     user: {
       modelName: 'auth_user',
       fields: {

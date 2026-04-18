@@ -31,11 +31,12 @@ export const requestLog: MiddlewareHandler<HonoEnv> = async (c, next) => {
         caught = err;
         throw err;
       } finally {
-        const duration_ms = Date.now() - started;
+        const durationMs = Date.now() - started;
         const status = c.res?.status ?? (caught ? 500 : 0);
         // Access log is always emitted, even on error — the error path
         // also logs its own `unhandled_error` entry so you get both views.
-        log.info('http_request', { status, duration_ms });
+        // JSON field stays snake_case; the local variable follows TS rules.
+        log.info('http_request', { status, duration_ms: durationMs });
       }
     },
   );

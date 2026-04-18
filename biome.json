@@ -60,7 +60,28 @@
       "style": {
         "noNonNullAssertion": "warn",
         "useImportType": "error",
-        "useNodejsImportProtocol": "error"
+        "useNodejsImportProtocol": "error",
+        "useNamingConvention": {
+          "level": "error",
+          "options": {
+            "strictCase": false,
+            "requireAscii": true,
+            "conventions": [
+              {
+                "selector": { "kind": "objectLiteralProperty" },
+                "match": ".*"
+              },
+              {
+                "selector": { "kind": "typeProperty" },
+                "match": ".*"
+              },
+              {
+                "selector": { "kind": "enumMember" },
+                "match": ".*"
+              }
+            ]
+          }
+        }
       },
       "suspicious": {
         "noConsole": "error",
