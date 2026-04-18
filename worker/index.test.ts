@@ -21,6 +21,10 @@ const env: Env = {
     put: async () => undefined,
     get: async () => null,
   } as unknown as R2Bucket,
+  CONVERSATION_ROOMS: {
+    idFromName: () => ({ toString: () => 'stub' }),
+    get: () => ({ fetch: async () => new Response(null, { status: 204 }) }),
+  } as unknown as DurableObjectNamespace,
 };
 
 describe('Worker root', () => {

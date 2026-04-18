@@ -4,6 +4,7 @@ import { Eye } from 'lucide-react';
 import type { SidebarAgent } from '@/components/AppShell';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
+import { useConversationSocket } from '@/lib/conversation-socket';
 import { usePerspective } from '@/lib/perspective';
 import { qk } from '@/lib/query-keys';
 import { Composer, type OutgoingMessage } from './Composer';
@@ -51,6 +52,9 @@ export function ConversationView({ conversationId }: { conversationId: string })
     queryKey: qk.events.list(conversationId),
     queryFn: () => apiFetch(`/v1/conversations/${conversationId}/events?limit=50`, { actingAs }),
   });
+
+  // Real-time updates: WS invalidates the events query on every new event.
+  useConversationSocket(conversationId);
 
   const send = useMutation({
     mutationFn: (msg: OutgoingMessage) =>

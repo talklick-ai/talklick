@@ -51,6 +51,8 @@ export interface Env {
   SESSION_CACHE: KVNamespace;
   /** User-uploaded content (image attachments, avatars). */
   UPLOADS: R2Bucket;
+  /** Per-conversation Durable Object — holds open WebSockets for live fan-out. */
+  CONVERSATION_ROOMS: DurableObjectNamespace;
 }
 
 /**

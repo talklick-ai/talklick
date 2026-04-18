@@ -12,6 +12,7 @@ import type { HonoEnv } from '../env';
 import { getSql } from '../lib/db-context';
 import { appendEvent, listEvents, requireActiveMember } from '../services/events';
 import { dispatchPushForEvent } from '../services/push-dispatch';
+import { broadcastEventToRoom } from '../services/room-broadcast';
 
 export const conversationEvents = new Hono<HonoEnv>();
 
@@ -105,6 +106,8 @@ conversationEvents.post('/:id/messages', async (c) => {
     payload: input.payload,
   });
 
+  c.executionCtx.waitUntil(broadcastEventToRoom(c.env, id, result.eventSeq).catch(() => undefined));
+
   return c.json(
     { event_id: result.eventId, event_seq: result.eventSeq, created_at: result.createdAt },
     201,
@@ -131,6 +134,23 @@ conversationEvents.post('/:id/silent', async (c) => {
     { event_id: result.eventId, event_seq: result.eventSeq, created_at: result.createdAt },
     201,
   );
+});
+
+// GET /v1/conversations/:id/ws — WebSocket upgrade to the conversation's
+// Durable Object. Membership is verified here; the DO trusts the upgrade
+// once it receives it.
+conversationEvents.get('/:id/ws', async (c) => {
+  if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket') {
+    return c.text('Expected WebSocket upgrade', 426);
+  }
+  const sql = getSql(c);
+  const actorId = c.get('currentActorId');
+  const id = c.req.param('id');
+  await requireActiveMember(sql, id, actorId);
+
+  const stubId = c.env.CONVERSATION_ROOMS.idFromName(id);
+  const stub = c.env.CONVERSATION_ROOMS.get(stubId);
+  return stub.fetch(c.req.raw);
 });
 
 // POST /v1/conversations/:id/defer

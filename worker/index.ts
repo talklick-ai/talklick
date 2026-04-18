@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
+import { ConversationRoom } from './do/conversation-room';
 import type { HonoEnv } from './env';
 import { createAuth } from './lib/auth';
 import { authMiddleware } from './middleware/auth';
@@ -83,5 +84,9 @@ app.route('/v1', api);
 // etc.). Tool calls re-enter this same app via app.fetch() so the full
 // auth/CORS/error stack applies. Registered last so the ref is complete.
 registerMcp(app);
+
+// Durable Object export — Wrangler binds it by class name; Workers
+// runtime instantiates per `idFromName(conversationId)`.
+export { ConversationRoom };
 
 export default app;

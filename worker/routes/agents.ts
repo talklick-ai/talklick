@@ -14,6 +14,7 @@ import type { HonoEnv } from '../env';
 import { getSql } from '../lib/db-context';
 import { appendEvent } from '../services/events';
 import { dispatchPushForEvent } from '../services/push-dispatch';
+import { broadcastEventToRoom } from '../services/room-broadcast';
 
 export const agents = new Hono<HonoEnv>();
 
@@ -242,6 +243,10 @@ agents.post('/:id/directive', async (c) => {
     eventType: 'message.system_directive',
     payload: { content },
   });
+
+  c.executionCtx.waitUntil(
+    broadcastEventToRoom(c.env, conversationId, event.eventSeq).catch(() => undefined),
+  );
 
   return c.json(
     {

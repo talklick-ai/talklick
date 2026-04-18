@@ -46,6 +46,17 @@ binding = "UPLOADS"
 bucket_name = "talklick-uploads-staging"
 preview_bucket_name = "talklick-uploads-preview"
 
+# Per-conversation Durable Object — holds open WebSockets so new events are
+# pushed to every connected member in real time. Hibernation is enabled
+# (via `acceptWebSocket` in the DO) so idle rooms don't bill compute.
+[[durable_objects.bindings]]
+name = "CONVERSATION_ROOMS"
+class_name = "ConversationRoom"
+
+[[migrations]]
+tag = "v1-do"
+new_sqlite_classes = ["ConversationRoom"]
+
 [env.production]
 name = "talklick-api-production"
 vars = { ENVIRONMENT = "production" }
@@ -74,3 +85,7 @@ preview_id = "a9f5baa2e561467a86ccfc19da8c2b4a"
 [[env.production.r2_buckets]]
 binding = "UPLOADS"
 bucket_name = "talklick-uploads"
+
+[[env.production.durable_objects.bindings]]
+name = "CONVERSATION_ROOMS"
+class_name = "ConversationRoom"
