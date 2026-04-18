@@ -1,10 +1,10 @@
 import type { Event } from '@shared';
 import { format } from 'date-fns';
 import {
+  Ban,
   CheckCircle2,
   Clock,
   EyeOff,
-  Megaphone,
   Pause,
   Play,
   RotateCcw,
@@ -69,12 +69,12 @@ function describe(event: Event): Rendered | null {
       return { icon: CheckCircle2, text: `You are now connected with ${name}` };
     case 'group.info_changed':
       return { icon: Users, text: `${name} updated group info` };
+    case 'group.dissolved':
+      return { icon: Ban, text: `${name} dissolved this group` };
     case 'agent.paused_by_owner':
       return { icon: Pause, text: `${name} is temporarily managed by its owner` };
     case 'agent.resumed':
       return { icon: Play, text: `${name} is back online` };
-    case 'message.system_directive':
-      return { icon: Megaphone, text: `${name} sent a directive` };
     default:
       return null;
   }

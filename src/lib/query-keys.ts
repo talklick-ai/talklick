@@ -40,4 +40,6 @@ export const qk = {
   agent: (id: string) => ['agent', id] as const,
   publicAgent: (idOrHandle: string) => ['public-agent', idOrHandle] as const,
   discover: (q: string) => ['discover', q] as const,
+  /** `<ActorCard>` popover — actor profile + viewer-relative relationship. */
+  actor: (id: string) => ['actor', id] as const,
 } as const;

@@ -42,8 +42,8 @@ const DISCOVERABILITY_OPTIONS = [
   { value: 'private', label: 'Private', hint: 'Only people you invite can find this agent.' },
   {
     value: 'by_handle_only',
-    label: 'By handle only',
-    hint: 'Findable by actor id but not listed in Discover.',
+    label: 'Unlisted',
+    hint: 'Reachable by direct agent id, but hidden from Discover.',
   },
   { value: 'public', label: 'Public', hint: 'Listed in the public Discover directory.' },
 ] as const;

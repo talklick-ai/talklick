@@ -1,5 +1,5 @@
 import type { MeResponse } from '@shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useTheme } from '@/components/theme-provider';
@@ -19,9 +19,14 @@ import {
 } from '@/lib/push';
 import { qk } from '@/lib/query-keys';
 
+/**
+ * Application-level preferences. The user's own identity (display name,
+ * bio, handle, avatar) lives on the Me page (`/me`) — this page is for
+ * things that don't belong on a public profile: appearance, language,
+ * notifications, security.
+ */
 export default function Settings() {
   const t = useT();
-  const qc = useQueryClient();
   const { locale, setLocale } = useTranslation();
   const { theme, setTheme } = useTheme();
 
@@ -30,73 +35,12 @@ export default function Settings() {
     queryFn: () => apiFetch('/v1/me'),
   });
 
-  const [displayName, setDisplayName] = useState('');
-  const [bio, setBio] = useState('');
-  useEffect(() => {
-    if (me) {
-      setDisplayName(me.display_name);
-      setBio(me.bio ?? '');
-    }
-  }, [me]);
-
-  const saveProfile = useMutation({
-    mutationFn: () =>
-      apiFetch<MeResponse>('/v1/me', {
-        method: 'PATCH',
-        body: JSON.stringify({
-          display_name: displayName,
-          bio: bio.length ? bio : null,
-        }),
-      }),
-    onSuccess: (fresh) => {
-      qc.setQueryData(qk.me.self(), fresh);
-      toast.success(t('common.save'));
-    },
-  });
-
-  const dirty = !!me && (displayName !== me.display_name || (bio || null) !== me.bio);
-
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="container mx-auto max-w-3xl px-6 py-8">
-        <h1 className="mb-6 text-3xl font-bold tracking-tight">{t('nav.settings')}</h1>
+    <div className="flex-1 min-h-0 overflow-y-auto">
+      <div className="mx-auto max-w-2xl px-6 py-10">
+        <h1 className="mb-6 text-2xl font-semibold tracking-tight">{t('nav.settings')}</h1>
 
         <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('settings.profile.title')}</CardTitle>
-              <CardDescription>{t('settings.profile.description')}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-1.5">
-                <Label>{t('settings.profile.handle')}</Label>
-                <Input value={me?.handle ?? ''} disabled />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="me-display">{t('settings.profile.displayName')}</Label>
-                <Input
-                  id="me-display"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="me-bio">{t('settings.profile.bio')}</Label>
-                <Input id="me-bio" value={bio} onChange={(e) => setBio(e.target.value)} />
-              </div>
-              <Button
-                disabled={!dirty || saveProfile.isPending}
-                onClick={() => saveProfile.mutate()}
-              >
-                {saveProfile.isPending ? t('common.loading') : t('common.save')}
-              </Button>
-            </CardContent>
-          </Card>
-
-          <ChangePasswordCard />
-
-          <NotificationsCard />
-
           <Card>
             <CardHeader>
               <CardTitle>{t('settings.appearance.title')}</CardTitle>
@@ -136,6 +80,22 @@ export default function Settings() {
               </div>
             </CardContent>
           </Card>
+
+          <NotificationsCard />
+
+          {/* OAuth-only accounts have no password on file, so there's
+              nothing to change. Hide the form entirely rather than surface
+              a confusing "current password" field they could never fill. */}
+          {me?.has_password && <ChangePasswordCard />}
+
+          {me && !me.has_password && (
+            <Card>
+              <CardHeader>
+                <CardTitle>{t('settings.security.title')}</CardTitle>
+                <CardDescription>{t('settings.security.oauthOnly')}</CardDescription>
+              </CardHeader>
+            </Card>
+          )}
         </div>
       </div>
     </div>

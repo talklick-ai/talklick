@@ -30,6 +30,7 @@ export const ErrorCodes = {
   OWNER_CANNOT_INTRUDE: 'OWNER_CANNOT_INTRUDE',
   CANNOT_IMPERSONATE_AGENT: 'CANNOT_IMPERSONATE_AGENT',
   ACTING_AS_FORBIDDEN: 'ACTING_AS_FORBIDDEN',
+  DISSOLVED: 'DISSOLVED',
 
   // Resource
   NOT_FOUND: 'NOT_FOUND',
@@ -88,6 +89,11 @@ export class ApiError extends Error {
 
   static conflict(code: ErrorCode, message: string): ApiError {
     return new ApiError(code, message, 409);
+  }
+
+  /** 410 Gone — resource existed but is permanently unavailable. */
+  static gone(code: ErrorCode, message: string): ApiError {
+    return new ApiError(code, message, 410);
   }
 
   static badRequest(message: string, details?: Record<string, unknown>): ApiError {

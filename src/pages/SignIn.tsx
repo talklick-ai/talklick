@@ -1,5 +1,5 @@
-import { type FormEvent, useEffect, useState, useTransition } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { type FormEvent, useEffect, useRef, useState, useTransition } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,10 +14,36 @@ export default function SignIn() {
   const [pending, startTransition] = useTransition();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Lock the "already-signed-in → bounce to /chat" behaviour off for the
+  // entire lifetime of this mount when we arrived with `?expired=1`.
+  // Better Auth's cookie cache can keep returning a *looks-valid* session
+  // for up to `cookieCache.maxAge` seconds even after a POST /sign-out —
+  // without this lock we'd ping-pong between /chat and /auth/sign-in forever
+  // while the cache drains. Captured with useState so the initial URL is
+  // what matters; the effect below strips the param and the lock stays on.
+  const [skipAutoRedirect] = useState(() => searchParams.get('expired') === '1');
+  const expiredHandled = useRef(false);
 
   useEffect(() => {
+    if (skipAutoRedirect) return;
     if (session?.session) navigate('/chat', { replace: true });
-  }, [session, navigate]);
+  }, [skipAutoRedirect, session, navigate]);
+
+  // On arrival with ?expired=1: surface the toast + proactively clear the
+  // client session state (nanostore + trigger Better Auth's cookie-expiring
+  // sign-out) so the form takes a fresh credential even if the server-side
+  // sign-out in `apiFetch` already ran but the cookie cache hadn't flushed.
+  useEffect(() => {
+    if (!skipAutoRedirect || expiredHandled.current) return;
+    expiredHandled.current = true;
+    toast.info(t('auth.sessionExpired'));
+    void authClient.signOut().catch(() => undefined);
+    const next = new URLSearchParams(searchParams);
+    next.delete('expired');
+    setSearchParams(next, { replace: true });
+  }, [skipAutoRedirect, searchParams, setSearchParams, t]);
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();

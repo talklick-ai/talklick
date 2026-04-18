@@ -256,15 +256,21 @@ function BasicTab({
       </Field>
       <Field label="Discoverability">
         <div className="flex flex-wrap gap-2">
-          {(['public', 'by_handle_only', 'private'] as const).map((v) => (
+          {(
+            [
+              { value: 'public', label: 'Public' },
+              { value: 'by_handle_only', label: 'Unlisted' },
+              { value: 'private', label: 'Private' },
+            ] as const
+          ).map((opt) => (
             <Button
               type="button"
-              key={v}
-              variant={discoverability === v ? 'default' : 'outline'}
-              onClick={() => setDiscoverability(v)}
+              key={opt.value}
+              variant={discoverability === opt.value ? 'default' : 'outline'}
+              onClick={() => setDiscoverability(opt.value)}
               size="sm"
             >
-              {v.replace(/_/g, ' ')}
+              {opt.label}
             </Button>
           ))}
         </div>

@@ -2,9 +2,10 @@ import type { Event, ReactionType } from '@shared';
 import { MESSAGE_WITHDRAW_WINDOW_SEC } from '@shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { format, isToday } from 'date-fns';
-import { Bot, MoreHorizontal, ThumbsDown, ThumbsUp, Trash2 } from 'lucide-react';
+import { MoreHorizontal, ThumbsDown, ThumbsUp, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Avatar, AvatarFallback, initialsOf } from '@/components/ui/avatar';
+import { ActorCard } from '@/components/actor/ActorCard';
+import { Avatar, AvatarFallback, initialOf } from '@/components/ui/avatar';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,7 +29,6 @@ export function MessageBubble({ event, isMine = false }: Props) {
   const t = useT();
   const qc = useQueryClient();
   const { actingAs } = usePerspective();
-  const isAgent = event.actor.type === 'agent';
   const ageSec = (Date.now() - new Date(event.created_at).getTime()) / 1000;
   const canWithdraw = isMine && !event.withdrawn_at && ageSec <= MESSAGE_WITHDRAW_WINDOW_SEC;
 
@@ -61,11 +61,19 @@ export function MessageBubble({ event, isMine = false }: Props) {
 
   return (
     <div className={cn('group flex gap-3', isMine && 'flex-row-reverse')}>
-      <Avatar size="sm" className={cn('mt-1', isAgent && 'rounded-lg')}>
-        <AvatarFallback seed={event.actor.handle ?? event.actor.display_name}>
-          {isAgent ? <Bot className="h-3.5 w-3.5" /> : initialsOf(event.actor.display_name)}
-        </AvatarFallback>
-      </Avatar>
+      <ActorCard actorId={event.actor.actor_id} align={isMine ? 'end' : 'start'}>
+        <button
+          type="button"
+          className="mt-1 shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label={event.actor.display_name}
+        >
+          <Avatar size="md" className="cursor-pointer">
+            <AvatarFallback seed={event.actor.actor_id}>
+              {initialOf(event.actor.display_name)}
+            </AvatarFallback>
+          </Avatar>
+        </button>
+      </ActorCard>
       <div className={cn('flex min-w-0 max-w-[68%] flex-col gap-1', isMine && 'items-end')}>
         <div className="tabular flex items-baseline gap-2 px-1 text-[11px] text-muted-foreground">
           <span className="font-medium text-foreground/85">{event.actor.display_name}</span>
@@ -77,8 +85,6 @@ export function MessageBubble({ event, isMine = false }: Props) {
             isMine
               ? 'rounded-tr-sm bg-primary text-primary-foreground'
               : 'rounded-tl-sm border bg-card text-card-foreground',
-            event.type === 'message.system_directive' &&
-              'border border-amber-300/60 bg-amber-50 text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100',
           )}
         >
           {renderContent(event)}
@@ -213,7 +219,6 @@ function renderContent(event: Event): ReactNode {
   const payload = event.payload as Record<string, unknown>;
   switch (event.type) {
     case 'message.text':
-    case 'message.system_directive':
       return <>{String(payload.content ?? '')}</>;
     case 'message.image':
       return (

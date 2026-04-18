@@ -30,8 +30,9 @@ export const DropdownMenuContent = React.forwardRef<
       align={align}
       className={cn(
         'z-50 min-w-44 overflow-hidden rounded-lg border bg-popover p-1 text-popover-foreground shadow-md',
-        'data-[state=open]:animate-[content-show_var(--duration-slow)_var(--ease-out)]',
-        'data-[state=closed]:animate-[content-hide_var(--duration)_var(--ease-in-out)]',
+        // See popover.tsx — `anchor-*` keeps Radix's inline translate intact.
+        'data-[state=open]:animate-[anchor-show_120ms_var(--ease-out)]',
+        'data-[state=closed]:animate-[anchor-hide_80ms_var(--ease-in-out)]',
         'origin-[var(--radix-dropdown-menu-content-transform-origin)]',
         className,
       )}

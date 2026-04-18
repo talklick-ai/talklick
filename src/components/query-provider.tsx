@@ -52,7 +52,7 @@ export function QueryProvider({ children }: { children: ReactNode }) {
   return (
     <PersistQueryClientProvider
       client={client}
-      persistOptions={{ persister, maxAge: MAX_AGE_MS, buster: 'v1' }}
+      persistOptions={{ persister, maxAge: MAX_AGE_MS, buster: 'v2-actor-card' }}
     >
       {children}
     </PersistQueryClientProvider>

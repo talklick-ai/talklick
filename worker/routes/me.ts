@@ -48,10 +48,25 @@ me.patch('/', async (c) => {
 });
 
 async function loadMe(sql: Sql, actorId: string): Promise<MeResponse> {
+  // `has_password` is true exactly when this user has a Better Auth
+  // credential (email/password) account row — OAuth-only users won't, and
+  // showing them a password-change form in Settings would just error out.
   const rows = await sql<
-    (DbActor & { email: string | null; timezone: string; locale: string; agents_owned: number })[]
+    (DbActor & {
+      email: string | null;
+      timezone: string;
+      locale: string;
+      agents_owned: number;
+      has_password: boolean;
+    })[]
   >`SELECT a.*, h.email, h.timezone, h.locale,
-           (SELECT COUNT(*)::int FROM agents WHERE owner_id = a.id) AS agents_owned
+           (SELECT COUNT(*)::int FROM agents WHERE owner_id = a.id) AS agents_owned,
+           EXISTS (
+             SELECT 1 FROM auth_account ac
+             WHERE ac.user_id = h.auth_user_id
+               AND ac.provider_id = 'credential'
+               AND ac.password IS NOT NULL
+           ) AS has_password
       FROM actors a
       INNER JOIN human_users h ON h.actor_id = a.id
       WHERE a.id = ${actorId}
@@ -75,6 +90,7 @@ async function loadMe(sql: Sql, actorId: string): Promise<MeResponse> {
     timezone: row.timezone,
     locale: row.locale,
     agents_owned: Number(row.agents_owned),
+    has_password: row.has_password,
   };
 }
 

@@ -8,6 +8,7 @@ import DesignSystem from './pages/DesignSystem';
 import Discover from './pages/Discover';
 import ForgotPassword from './pages/ForgotPassword';
 import Landing from './pages/Landing';
+import Me from './pages/Me';
 import NewAgent from './pages/NewAgent';
 import NotFound from './pages/NotFound';
 import ProtectedShell from './pages/ProtectedShell';
@@ -45,6 +46,7 @@ export const router = createBrowserRouter([
       { path: '/discover', element: <Discover /> },
       { path: '/contacts', element: <Contacts /> },
       { path: '/dashboard', element: <Dashboard /> },
+      { path: '/me', element: <Me /> },
       { path: '/settings', element: <Settings /> },
     ],
   },

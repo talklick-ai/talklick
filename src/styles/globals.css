@@ -166,13 +166,18 @@
   --shadow-md: var(--shadow-md);
   --shadow-lg: var(--shadow-lg);
 
-  /* Animations used by Radix overlays. */
+  /* Animations used by Radix overlays. `content-*` is for centered dialogs
+   * (they keep a composite transform); `anchor-*` is for popovers/dropdowns
+   * (touch only opacity + individual `scale`, never the composite transform
+   * that Radix writes for anchoring).
+   */
   --animate-overlay-show: overlay-show var(--duration) var(--ease-out);
   --animate-overlay-hide: overlay-hide var(--duration) var(--ease-in-out);
   --animate-content-show: content-show var(--duration-slow) var(--ease-out);
   --animate-content-hide: content-hide var(--duration) var(--ease-in-out);
+  --animate-anchor-show: anchor-show 120ms var(--ease-out);
+  --animate-anchor-hide: anchor-hide 80ms var(--ease-in-out);
   --animate-fade-in: fade-in var(--duration) var(--ease-out);
-  --animate-tooltip-show: tooltip-show 120ms var(--ease-out);
 }
 
 @keyframes overlay-show {
@@ -191,6 +196,23 @@
     opacity: 0;
   }
 }
+/*
+ * Two families of panel animations.
+ *
+ * CENTERED (Dialog / AlertDialog) — the element is positioned by OUR inline
+ * `top:50% left:50% transform: translate(-50%,-50%)` style; the animation
+ * must keep that same composite `transform` so the panel stays centered.
+ *
+ * ANCHORED (Popover / DropdownMenu / Tooltip / HoverCard / ContextMenu) —
+ * Radix sets a dynamic inline `transform: translate(Xpx, Ypx)` to pin the
+ * panel next to its trigger. Any keyframe that writes `transform` would
+ * clobber that translate for the duration of the animation, producing the
+ * "flash at (0,0) then jump into place" glitch. These keyframes therefore
+ * only touch `opacity` and the INDEVIDUAL `scale` property — the browser
+ * composes individual `scale` with `transform` automatically, so Radix's
+ * anchoring stays intact end-to-end.
+ */
+
 @keyframes content-show {
   from {
     opacity: 0;
@@ -211,23 +233,33 @@
     transform: translate(-50%, calc(-50% + 8px)) scale(0.97);
   }
 }
+
+@keyframes anchor-show {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+@keyframes anchor-hide {
+  from {
+    opacity: 1;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;
-    transform: translateY(2px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
-  }
-}
-@keyframes tooltip-show {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
   }
 }

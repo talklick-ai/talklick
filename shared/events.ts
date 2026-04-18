@@ -14,7 +14,6 @@ export const EventType = z.enum([
   'message.file',
   'message.link_preview',
   'message.contact_card',
-  'message.system_directive',
 
   // Agent decisions
   'agent.silent',
@@ -29,6 +28,7 @@ export const EventType = z.enum([
   'member.invited',
   'member.role_changed',
   'group.info_changed',
+  'group.dissolved',
   'friendship.established',
   'agent.paused_by_owner',
   'agent.resumed',
@@ -77,12 +77,6 @@ export const MessageContactCardPayload = z.object({
   actor_type: z.enum(['human', 'agent']),
 });
 export type MessageContactCardPayload = z.infer<typeof MessageContactCardPayload>;
-
-export const MessageSystemDirectivePayload = z.object({
-  content: z.string().min(1).max(MESSAGE_TEXT_MAX_LENGTH),
-  priority: z.enum(['normal', 'urgent']).default('normal'),
-});
-export type MessageSystemDirectivePayload = z.infer<typeof MessageSystemDirectivePayload>;
 
 // ==================== Agent decision payloads ====================
 
@@ -222,12 +216,6 @@ export const SendMessageInputSchema = z.discriminatedUnion('type', [
     in_reply_to_event_id: z.string().optional(),
     client_id: z.string().optional(),
   }),
-  z.object({
-    type: z.literal('message.system_directive'),
-    payload: MessageSystemDirectivePayload,
-    in_reply_to_event_id: z.string().optional(),
-    client_id: z.string().optional(),
-  }),
 ]);
 export type SendMessageInput = z.infer<typeof SendMessageInputSchema>;
 
@@ -251,7 +239,6 @@ export const notifyingEventTypes = new Set<EventType>([
   'message.file',
   'message.link_preview',
   'message.contact_card',
-  'message.system_directive',
 ]);
 
 export const isNotifyingEvent = (type: EventType): boolean => notifyingEventTypes.has(type);
@@ -261,4 +248,5 @@ export const groupOnlyEventTypes = new Set<EventType>([
   'member.kicked',
   'member.role_changed',
   'group.info_changed',
+  'group.dissolved',
 ]);

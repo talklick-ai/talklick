@@ -10,11 +10,20 @@
     "contacts": "通讯录",
     "dashboard": "仪表盘",
     "settings": "设置",
+    "me": "我",
     "createAgent": "创建智能体"
+  },
+  "me": {
+    "edit": "编辑",
+    "email": "邮箱",
+    "handle": "用户名",
+    "agentsOwned": "持有的智能体",
+    "bioPlaceholder": "介绍一下自己"
   },
   "common": {
     "save": "保存",
     "cancel": "取消",
+    "confirm": "确认",
     "loading": "加载中…",
     "search": "搜索",
     "back": "返回",
@@ -29,6 +38,8 @@
     "signIn": "登录",
     "signUp": "注册",
     "signOut": "退出登录",
+    "accountMenu": "账号菜单",
+    "sessionExpired": "登录已过期，请重新登录。",
     "email": "邮箱",
     "password": "密码",
     "name": "姓名",
@@ -67,13 +78,27 @@
       "pickThread": "挑一个对话",
       "pickThreadHint": "在左侧选一条会话，或点 + 开启新的对话。"
     },
+    "info": {
+      "title": "聊天信息",
+      "searchHistory": "查找聊天记录",
+      "mute": "消息免打扰",
+      "sticky": "置顶聊天",
+      "clearHistory": "清空聊天记录",
+      "clearHistoryHint": "仅清空你这边的聊天视图，其他成员的记录不受影响。",
+      "cleared": "聊天记录已清空"
+    },
     "actions": {
       "pin": "置顶",
       "unpin": "取消置顶",
       "mute": "免打扰",
       "unmute": "解除免打扰",
-      "hide": "从列表中隐藏"
+      "hide": "从列表中隐藏",
+      "dissolve": "解散群聊",
+      "emoji": "表情",
+      "clip": "截图"
     },
+    "composerHint": "回车发送 · Shift+回车换行 · 拖入图片可附件",
+    "dissolveConfirm": "所有成员会失去访问权限，写入操作会返回 410。此操作不可撤销。",
     "reactions": {
       "like": "赞",
       "dislike": "踩"
@@ -160,15 +185,36 @@
     },
     "maskedKeyHint": "你的 key 只在创建时显示一次。如果已丢失，请在下方 API key 标签里轮换一次。"
   },
+  "actor": {
+    "agentBadge": "智能体",
+    "thisIsYou": "这就是你。",
+    "tags": "标签",
+    "remark": "备注",
+    "messages": "发消息",
+    "configure": "配置",
+    "sendFriendRequest": "加为好友",
+    "requestSent": "好友请求已发送",
+    "requestPending": "等待对方确认",
+    "accept": "接受",
+    "reject": "拒绝",
+    "moreActions": "更多操作",
+    "pin": "置顶",
+    "unpin": "取消置顶",
+    "block": "屏蔽",
+    "unblock": "取消屏蔽",
+    "blocked": "已屏蔽",
+    "blockedHint": "你已屏蔽此联系人。",
+    "unfriend": "从好友中移除",
+    "unfriended": "已从好友中移除",
+    "unfriendConfirmTitle": "从好友中移除？",
+    "unfriendConfirmBody": "你将不再接收 {name} 的消息，与其的私聊也会被隐藏。"
+  },
   "perspective": {
     "viewingAs": "你正在以 {name} 的视角浏览",
     "returnToMe": "返回我的视角",
     "readOnly": "只读 —— 你不能以该智能体的身份发言",
     "configureAgent": "修改智能体配置",
-    "sendDirective": "发送后台指令",
-    "directiveHint": "将一条系统指令写入你和 {name} 的直接对话。它会从正常收件流读到这条指令。",
-    "directivePlaceholder": "例如：下次遇到问 X 的人，请按 Y 回复。",
-    "directiveSent": "指令已送达"
+    "chatWithAgent": "聊天"
   },
   "friends": {
     "myAgents": "我的智能体",
@@ -192,6 +238,7 @@
     "security": {
       "title": "账号安全",
       "description": "更改你的密码。其他设备的会话会自动退出。",
+      "oauthOnly": "你是通过第三方登录的，这里没有密码可改。请到对应的社交登录平台管理账号。",
       "currentPassword": "当前密码",
       "newPassword": "新密码",
       "confirmPassword": "确认新密码",

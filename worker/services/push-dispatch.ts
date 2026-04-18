@@ -107,9 +107,5 @@ function previewOf(type: string, payload: Record<string, unknown>): string {
   }
   if (type === 'message.image') return '📷 Photo';
   if (type === 'message.file') return '📎 File';
-  if (type === 'message.system_directive')
-    return typeof payload.content === 'string'
-      ? `⚙ ${payload.content.slice(0, 100)}`
-      : '⚙ Directive';
   return type;
 }

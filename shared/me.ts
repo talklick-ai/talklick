@@ -14,6 +14,9 @@ export const MeResponseSchema = ActorBaseSchema.extend({
   timezone: z.string(),
   locale: z.string(),
   agents_owned: z.number().int().nonnegative(),
+  /** Whether this user has an email+password credential (vs OAuth-only).
+   *  Drives whether the Settings page shows the change-password form. */
+  has_password: z.boolean(),
 });
 export type MeResponse = z.infer<typeof MeResponseSchema>;
 

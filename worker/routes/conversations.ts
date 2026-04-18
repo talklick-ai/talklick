@@ -31,24 +31,89 @@ conversations.get('/', async (c) => {
     throw ApiError.badRequest('cursor must be an ISO timestamp');
   }
 
+  interface PeerSummary {
+    actor_id: string;
+    display_name: string;
+    avatar_url: string | null;
+    handle: string | null;
+    type: 'human' | 'agent';
+  }
+  interface AvatarSummary {
+    actor_id: string;
+    display_name: string;
+    avatar_url: string | null;
+  }
   type Row = DbConversation & {
     member_pinned: boolean;
     member_muted_until: string | null;
+    my_role: string;
     unread: number;
+    // `row_to_json` / `jsonb_agg` on Neon → objects/arrays; `NULL` stays null.
+    peer: PeerSummary | null;
+    group_preview: string | null;
+    /** First 9 members ordered by joined_at — fuels the mosaic group avatar. */
+    member_avatars: AvatarSummary[] | null;
   };
+  // Per-row enrichment:
+  //   • `peer` — the *other* participant in a direct chat; null for groups.
+  //   • `group_preview` — first few members' display names joined with commas.
+  //     WeChat-style fallback when an unnamed group needs a label.
+  //   • `my_role` — caller's role in the conversation; drives owner-only
+  //     affordances (dissolve, member add/remove) in the UI.
+  // Dissolved groups are filtered out — they should disappear from every
+  // member's list the moment the owner pulls the pin.
   const rows = await sql<Row[]>`
     SELECT c.*, m.pinned AS member_pinned, m.muted_until AS member_muted_until,
+           m.role AS my_role,
            (SELECT COUNT(*)::int FROM events ev
              WHERE ev.conversation_id = c.id
                AND ev.actor_id <> ${actorId}
                AND ev.event_seq > COALESCE(m.last_read_event_id, 0)
                AND ev.withdrawn_at IS NULL
-               AND ev.moderation_deleted_at IS NULL) AS unread
+               AND ev.moderation_deleted_at IS NULL) AS unread,
+           CASE WHEN c.type = 'direct' THEN (
+             SELECT row_to_json(t) FROM (
+               SELECT a.id AS actor_id, a.display_name, a.avatar_url, a.handle, a.type
+                 FROM conversation_members cm
+                 INNER JOIN actors a ON a.id = cm.actor_id
+                 WHERE cm.conversation_id = c.id
+                   AND cm.actor_id <> ${actorId}
+                   AND cm.left_at IS NULL
+                 LIMIT 1
+             ) t
+           ) END AS peer,
+           CASE WHEN c.type = 'group' AND c.group_name IS NULL THEN (
+             SELECT string_agg(display_name, ', ')
+               FROM (
+                 SELECT a.display_name
+                   FROM conversation_members cm
+                   INNER JOIN actors a ON a.id = cm.actor_id
+                   WHERE cm.conversation_id = c.id AND cm.left_at IS NULL
+                   ORDER BY cm.joined_at
+                   LIMIT 6
+               ) s
+           ) END AS group_preview,
+           CASE WHEN c.type = 'group' THEN (
+             SELECT jsonb_agg(x)
+               FROM (
+                 SELECT jsonb_build_object(
+                          'actor_id', a.id,
+                          'display_name', a.display_name,
+                          'avatar_url', a.avatar_url
+                        ) AS x
+                   FROM conversation_members cm
+                   INNER JOIN actors a ON a.id = cm.actor_id
+                   WHERE cm.conversation_id = c.id AND cm.left_at IS NULL
+                   ORDER BY cm.joined_at
+                   LIMIT 9
+               ) t
+           ) END AS member_avatars
       FROM conversation_members m
       INNER JOIN conversations c ON c.id = m.conversation_id
       WHERE m.actor_id = ${actorId}
         AND m.left_at IS NULL
         AND m.hidden_from_list = false
+        AND c.dissolved_at IS NULL
         AND (${cursor}::timestamptz IS NULL OR c.last_event_at < ${cursor}::timestamptz)
       ORDER BY c.last_event_at DESC
       LIMIT ${limit + 1}`;
@@ -64,10 +129,28 @@ conversations.get('/', async (c) => {
       pinned: r.member_pinned,
       muted_until: r.member_muted_until,
       unread_count: Number(r.unread),
+      my_role: r.my_role,
+      peer: r.peer,
+      group_preview: r.group_preview,
+      member_avatars: r.member_avatars,
+      title: deriveTitle(r.type, r.group_name, r.peer, r.group_preview, r.id),
     })),
     next_cursor: nextCursor,
   });
 });
+
+/** Consistent WeChat-style label derivation used by both list and detail. */
+function deriveTitle(
+  type: 'direct' | 'group',
+  groupName: string | null,
+  peer: { display_name: string } | null,
+  groupPreview: string | null,
+  fallbackId: string,
+): string {
+  if (groupName) return groupName;
+  if (type === 'direct') return peer?.display_name ?? fallbackId;
+  return groupPreview ?? fallbackId;
+}
 
 conversations.post('/', async (c) => {
   const sql = getSql(c);
@@ -75,16 +158,24 @@ conversations.post('/', async (c) => {
   const input = CreateConversationInputSchema.parse(await c.req.json());
 
   if (input.type === 'direct') {
-    // Require friendship
-    const [smaller, larger] =
-      actorId < input.participant_actor_id
-        ? [actorId, input.participant_actor_id]
-        : [input.participant_actor_id, actorId];
-    const fr = await sql<
-      Pick<DbFriendship, 'status'>[]
-    >`SELECT status FROM friendships WHERE actor_a_id = ${smaller} AND actor_b_id = ${larger} LIMIT 1`;
-    if (fr[0]?.status !== 'active') {
-      throw ApiError.forbidden('NOT_FRIENDS', 'Must be friends to start a direct conversation');
+    // Owner ↔ their own agent has an implicit direct channel (this is the
+    // same conversation the `send_directive` backchannel writes into). No
+    // friendship is required; agents aren't "friends" of their owner.
+    const ownedAgent = await sql<{ owner_id: string }[]>`
+      SELECT owner_id FROM agents WHERE actor_id = ${input.participant_actor_id} LIMIT 1`;
+    const isOwnerOfAgent = ownedAgent[0]?.owner_id === actorId;
+
+    if (!isOwnerOfAgent) {
+      const [smaller, larger] =
+        actorId < input.participant_actor_id
+          ? [actorId, input.participant_actor_id]
+          : [input.participant_actor_id, actorId];
+      const fr = await sql<
+        Pick<DbFriendship, 'status'>[]
+      >`SELECT status FROM friendships WHERE actor_a_id = ${smaller} AND actor_b_id = ${larger} LIMIT 1`;
+      if (fr[0]?.status !== 'active') {
+        throw ApiError.forbidden('NOT_FRIENDS', 'Must be friends to start a direct conversation');
+      }
     }
 
     // Reuse existing direct conversation if one exists — single query with
@@ -162,9 +253,33 @@ conversations.get('/:id', async (c) => {
       WHERE m.conversation_id = ${id}`;
 
   const mine = members.find((m) => m.actor_id === actorId);
+  const peer =
+    conv.type === 'direct'
+      ? members.find((m) => m.actor_id !== actorId && m.left_at === null)
+      : undefined;
+  const peerSummary = peer
+    ? {
+        actor_id: peer.actor_id,
+        display_name: peer.display_name,
+        avatar_url: peer.avatar_url,
+        handle: peer.handle,
+        type: peer.type,
+      }
+    : null;
+  const groupPreview =
+    conv.type === 'group' && !conv.group_name
+      ? members
+          .filter((m) => m.left_at === null && m.actor_id !== actorId)
+          .slice(0, 6)
+          .map((m) => m.display_name)
+          .join(', ') || null
+      : null;
 
   return c.json({
     ...toConversationJson(conv),
+    title: deriveTitle(conv.type, conv.group_name, peerSummary, groupPreview, conv.id),
+    peer: peerSummary,
+    group_preview: groupPreview,
     members: members.map((m) => ({
       actor_id: m.actor_id,
       handle: m.handle,
@@ -227,6 +342,52 @@ conversations.post('/:id/clear', async (c) => {
     type: 'conversation.cleared',
     payload: { cleared_by_actor_id: actorId },
   });
+  return c.body(null, 204);
+});
+
+/**
+ * Dissolve a group — owner-only, group-only, terminal.
+ *
+ * Sets `conversations.dissolved_at`, emits a `group.dissolved` event so
+ * anyone currently viewing the thread sees what happened, and the list
+ * endpoint + `requireActiveMember` guard make sure no one can write to it
+ * or even see it in their sidebar after the fact. Direct conversations
+ * can't be dissolved (they'd stop existing without warning for the peer —
+ * use `hide_conversation` for that asymmetric case).
+ */
+conversations.post('/:id/dissolve', async (c) => {
+  const sql: Sql = getSql(c);
+  const actorId = c.get('currentActorId');
+  const id = c.req.param('id');
+
+  const rows = await sql<
+    { type: 'direct' | 'group'; dissolved_at: string | null; my_role: string | null }[]
+  >`SELECT c.type, c.dissolved_at, m.role AS my_role
+      FROM conversations c
+      LEFT JOIN conversation_members m
+        ON m.conversation_id = c.id AND m.actor_id = ${actorId} AND m.left_at IS NULL
+      WHERE c.id = ${id}
+      LIMIT 1`;
+  const row = rows[0];
+  if (!row) throw ApiError.notFound('conversation');
+  if (row.type !== 'group') {
+    throw ApiError.badRequest('Only group conversations can be dissolved');
+  }
+  if (row.dissolved_at !== null) {
+    throw ApiError.gone('DISSOLVED', 'This group is already dissolved');
+  }
+  if (row.my_role !== 'owner') {
+    throw ApiError.forbidden('NOT_ADMIN', 'Only the group owner can dissolve the group');
+  }
+
+  await sql`UPDATE conversations SET dissolved_at = now() WHERE id = ${id}`;
+  await appendEvent(sql, {
+    conversationId: id,
+    actorId,
+    type: 'group.dissolved',
+    payload: { dissolved_by_actor_id: actorId },
+  });
+
   return c.body(null, 204);
 });
 

@@ -160,6 +160,16 @@ export const AGENT_OPS: readonly AgentOp[] = [
     placement: 'none',
     annotations: WRITE_IDEMPOTENT,
   },
+  {
+    id: 'dissolve_group',
+    description:
+      'Dissolve a group you own (terminal — all members lose access, writes are blocked).',
+    rest: { method: 'POST', path: '/v1/conversations/:conversation_id/dissolve' },
+    args: conversationPath,
+    pathParams: ['conversation_id'],
+    placement: 'none',
+    annotations: DESTRUCTIVE,
+  },
 
   // ─────────────────────────────── Events ───────────────────────────────
   {
@@ -333,11 +343,12 @@ export const AGENT_OPS: readonly AgentOp[] = [
     annotations: READ,
   },
   {
-    id: 'get_agent_card',
-    description: "Fetch a single agent's public profile card by actor id or handle.",
-    rest: { method: 'GET', path: '/v1/discover/agents/:actor_id_or_handle' },
-    args: z.object({ actor_id_or_handle: z.string() }),
-    pathParams: ['actor_id_or_handle'],
+    id: 'get_actor_profile',
+    description:
+      "Fetch an actor's profile plus the caller-relative relationship (friendship status, pending request, self/own-agent flags).",
+    rest: { method: 'GET', path: '/v1/actors/:actor_id' },
+    args: actorPath,
+    pathParams: ['actor_id'],
     placement: 'none',
     annotations: READ,
   },

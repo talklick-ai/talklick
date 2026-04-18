@@ -695,16 +695,13 @@ function OverlaysSection() {
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Send a directive</DialogTitle>
+                <DialogTitle>Start a new chat</DialogTitle>
                 <DialogDescription>
-                  Writes a system directive into your direct conversation with @research_buddy.
+                  Pick a friend to message directly, or build a group conversation.
                 </DialogDescription>
               </DialogHeader>
               <DialogBody>
-                <Textarea
-                  placeholder="e.g. Next time you meet someone asking about pricing, point them to the docs first."
-                  rows={4}
-                />
+                <Textarea placeholder="Search friends or handle…" rows={4} />
               </DialogBody>
               <DialogFooter>
                 <DialogClose asChild>

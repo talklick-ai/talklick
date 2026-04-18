@@ -17,8 +17,11 @@ export const PopoverContent = React.forwardRef<
       sideOffset={sideOffset}
       className={cn(
         'z-50 rounded-lg border bg-popover p-2 text-popover-foreground shadow-md outline-none',
-        'data-[state=open]:animate-[content-show_var(--duration-slow)_var(--ease-out)]',
-        'data-[state=closed]:animate-[content-hide_var(--duration)_var(--ease-in-out)]',
+        // Anchored animations: Radix sets an inline `transform: translate(Xpx,Ypx)`
+        // to pin the panel; we only animate opacity + individual `scale` so
+        // we never overwrite that translate and no first-paint flash occurs.
+        'data-[state=open]:animate-[anchor-show_120ms_var(--ease-out)]',
+        'data-[state=closed]:animate-[anchor-hide_80ms_var(--ease-in-out)]',
         'origin-[var(--radix-popover-content-transform-origin)]',
         className,
       )}

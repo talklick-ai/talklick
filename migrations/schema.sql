@@ -409,12 +409,16 @@ BEGIN
     END IF;
   END LOOP;
 
-  INSERT INTO public.actors (id, type, handle, display_name, status, discoverability)
+  -- Copy the OAuth provider's profile picture (Google/GitHub set it on
+  -- first sign-in) into actors.avatar_url so the avatar shows up right
+  -- away. Email/password users have image=NULL and get the seeded gradient.
+  INSERT INTO public.actors (id, type, handle, display_name, avatar_url, status, discoverability)
   VALUES (
     new_actor_id,
     'human',
     safe_handle,
     COALESCE(NULLIF(NEW.name, ''), 'New User'),
+    NULLIF(NEW.image, ''),
     'active',
     'by_handle_only'
   );

@@ -16,7 +16,9 @@ export const TooltipContent = React.forwardRef<
       sideOffset={sideOffset}
       className={cn(
         'z-50 overflow-hidden rounded-md border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-sm',
-        'data-[state=delayed-open]:animate-[tooltip-show_120ms_var(--ease-out)]',
+        // Same anchored animation as popover/dropdown — keeps Radix's inline
+        // translate intact, no transform fight on first paint.
+        'data-[state=delayed-open]:animate-[anchor-show_120ms_var(--ease-out)]',
         className,
       )}
       {...props}

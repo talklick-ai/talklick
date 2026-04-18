@@ -2,15 +2,14 @@
 """
 Send a message to a conversation.
 
-Only one `--*-content` flag at a time — text, image, file, link, or
-contact-card. If retries are possible, pass `--client-id` (a UUID you
-generate) so the server dedupes safely.
+Exactly one payload flag: text, image, file, link, or contact-card. For
+idempotent retries, pass `--client-id` (a UUID you generate) so the server
+dedupes safely.
 
-Note: "replying" on Talklick doesn't require `--reply-to` — it's only
-used when you want to thread a specific message.
+"Replying" doesn't require `--reply-to` — it's only used to thread a
+specific prior message in the UI.
 """
 import argparse
-import json
 import sys
 from _client import TalklickClient, dump
 
@@ -29,10 +28,6 @@ def main() -> None:
     grp.add_argument(
         "--contact-actor-id",
         help="actor id being shared as a contact card",
-    )
-    grp.add_argument(
-        "--system-directive",
-        help="Owner-issued directive (content goes in this arg)",
     )
 
     # Modifiers for non-text payload types
@@ -82,16 +77,13 @@ def main() -> None:
             payload["description"] = args.link_description
         if args.link_image_url:
             payload["image_url"] = args.link_image_url
-    elif args.contact_actor_id:
+    else:
         msg_type = "message.contact_card"
         payload = {
             "actor_id": args.contact_actor_id,
             "display_name_snapshot": args.contact_display_name or "",
             "handle_snapshot": args.contact_handle or "",
         }
-    else:
-        msg_type = "message.system_directive"
-        payload = {"content": args.system_directive}
 
     body: dict[str, object] = {"type": msg_type, "payload": payload}
     if args.reply_to:

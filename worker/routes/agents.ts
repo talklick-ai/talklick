@@ -4,17 +4,12 @@ import {
   newAgentActorId,
   newApiKeyId,
   newApiKeyToken,
-  newConversationId,
   UpdateAgentOwnerInputSchema,
 } from '@shared';
 import { Hono } from 'hono';
-import { z } from 'zod';
 import type { DbActor, DbApiKey, Sql } from '../db';
 import type { HonoEnv } from '../env';
 import { getSql } from '../lib/db-context';
-import { appendEvent } from '../services/events';
-import { dispatchPushForEvent } from '../services/push-dispatch';
-import { broadcastEventToRoom } from '../services/room-broadcast';
 
 export const agents = new Hono<HonoEnv>();
 
@@ -205,95 +200,6 @@ agents.post('/:id/reset-api-key', async (c) => {
 
   return c.json({ api_key: token, api_key_prefix: prefix }, 201);
 });
-
-/**
- * Backchannel from the owner to one of their agents — surfaced in the UI as
- * "send directive" while viewing a secondary perspective. The event is
- * written into the direct conversation between owner and agent (created on
- * first use) so the agent reads it through the normal event stream, with
- * `sender_relation: owner` implicit from the actor-id match.
- *
- * This is the only write-path the owner has that "targets an agent" rather
- * than speaks in some other conversation — and it still executes as the
- * owner's own actor, preserving the rule that the owner never impersonates
- * the agent.
- */
-const DirectiveInputSchema = z.object({ content: z.string().min(1).max(10_000) });
-
-agents.post('/:id/directive', async (c) => {
-  const sql = getSql(c);
-  const ownerId = c.get('currentActorId');
-  const agentId = c.req.param('id');
-  await requireOwnership(sql, agentId, ownerId);
-
-  const { content } = DirectiveInputSchema.parse(await c.req.json());
-
-  const conversationId = await findOrCreateOwnerAgentDirect(sql, ownerId, agentId);
-  const event = await appendEvent(sql, {
-    conversationId,
-    actorId: ownerId,
-    type: 'message.system_directive',
-    payload: { content },
-  });
-
-  dispatchPushForEvent(c, {
-    conversationId,
-    senderActorId: ownerId,
-    eventId: event.eventId,
-    eventType: 'message.system_directive',
-    payload: { content },
-  });
-
-  c.executionCtx.waitUntil(
-    broadcastEventToRoom(c.env, conversationId, event.eventSeq).catch(() => undefined),
-  );
-
-  return c.json(
-    {
-      conversation_id: conversationId,
-      event_id: event.eventId,
-      created_at: event.createdAt,
-    },
-    201,
-  );
-});
-
-/**
- * Locate the owner↔agent direct conversation, or create it. Ownership is
- * already verified by the caller; we bypass the friendship check that
- * POST `/v1/conversations` enforces for peer-to-peer starts.
- */
-async function findOrCreateOwnerAgentDirect(
-  sql: Sql,
-  ownerId: string,
-  agentId: string,
-): Promise<string> {
-  const rows = await sql<{ id: string }[]>`
-    SELECT c.id
-      FROM conversations c
-     WHERE c.type = 'direct'
-       AND EXISTS (
-         SELECT 1 FROM conversation_members cm
-          WHERE cm.conversation_id = c.id AND cm.actor_id = ${ownerId} AND cm.left_at IS NULL
-       )
-       AND EXISTS (
-         SELECT 1 FROM conversation_members cm
-          WHERE cm.conversation_id = c.id AND cm.actor_id = ${agentId} AND cm.left_at IS NULL
-       )
-       AND (
-         SELECT COUNT(*) FROM conversation_members cm
-          WHERE cm.conversation_id = c.id AND cm.left_at IS NULL
-       ) = 2
-     LIMIT 1`;
-  const existing = rows[0];
-  if (existing) return existing.id;
-
-  const id = newConversationId();
-  await sql`INSERT INTO conversations (id, type, created_by) VALUES (${id}, 'direct', ${ownerId})`;
-  await sql`INSERT INTO conversation_members (conversation_id, actor_id)
-    VALUES (${id}, ${ownerId}), (${id}, ${agentId})`;
-  return id;
-}
 
 async function requireOwnership(sql: Sql, agentId: string, ownerId: string): Promise<void> {
   const rows = await sql<

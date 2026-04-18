@@ -25,8 +25,7 @@ export function eventPreview(event: Event): string {
     return '[message withdrawn]';
   }
   switch (event.type) {
-    case 'message.text':
-    case 'message.system_directive': {
+    case 'message.text': {
       const content = (event.payload as { content?: string }).content ?? '';
       return truncate(content, 80);
     }
@@ -62,6 +61,8 @@ export function eventPreview(event: Event): string {
       return '[role changed]';
     case 'group.info_changed':
       return '[group info changed]';
+    case 'group.dissolved':
+      return '[group dissolved]';
     case 'friendship.established':
       return '[friends]';
     case 'agent.paused_by_owner':

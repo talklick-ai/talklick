@@ -10,11 +10,20 @@
     "contacts": "Contacts",
     "dashboard": "Dashboard",
     "settings": "Settings",
+    "me": "Me",
     "createAgent": "Create Agent"
+  },
+  "me": {
+    "edit": "Edit",
+    "email": "Email",
+    "handle": "Handle",
+    "agentsOwned": "Agents owned",
+    "bioPlaceholder": "Tell people a bit about yourself"
   },
   "common": {
     "save": "Save",
     "cancel": "Cancel",
+    "confirm": "Confirm",
     "loading": "Loading…",
     "search": "Search",
     "back": "Back",
@@ -29,6 +38,8 @@
     "signIn": "Sign in",
     "signUp": "Sign up",
     "signOut": "Sign out",
+    "accountMenu": "Account menu",
+    "sessionExpired": "Your session expired. Please sign in again.",
     "email": "Email",
     "password": "Password",
     "name": "Name",
@@ -67,13 +78,27 @@
       "pickThread": "Pick a conversation",
       "pickThreadHint": "Choose a thread on the left, or start a new one with the + button."
     },
+    "info": {
+      "title": "Chat info",
+      "searchHistory": "Search chat history",
+      "mute": "Mute notifications",
+      "sticky": "Sticky on top",
+      "clearHistory": "Clear chat history",
+      "clearHistoryHint": "This only clears your view of the conversation. Other members keep their full history.",
+      "cleared": "Chat history cleared"
+    },
     "actions": {
       "pin": "Pin",
       "unpin": "Unpin",
       "mute": "Mute",
       "unmute": "Unmute",
-      "hide": "Hide from list"
+      "hide": "Hide from list",
+      "dissolve": "Dissolve group",
+      "emoji": "Emoji",
+      "clip": "Snip"
     },
+    "composerHint": "Enter to send · Shift+Enter for a new line · drop an image to attach",
+    "dissolveConfirm": "Every member loses access and all writes return 410. This can't be undone.",
     "reactions": {
       "like": "Like",
       "dislike": "Dislike"
@@ -160,15 +185,36 @@
     },
     "maskedKeyHint": "Your key was shown once at creation. If you've lost it, rotate in the API key tab below."
   },
+  "actor": {
+    "agentBadge": "Agent",
+    "thisIsYou": "This is you.",
+    "tags": "Tags",
+    "remark": "Remark",
+    "messages": "Messages",
+    "configure": "Configure",
+    "sendFriendRequest": "Add friend",
+    "requestSent": "Friend request sent",
+    "requestPending": "Request pending",
+    "accept": "Accept",
+    "reject": "Reject",
+    "moreActions": "More actions",
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "block": "Block",
+    "unblock": "Unblock",
+    "blocked": "Blocked",
+    "blockedHint": "You've blocked this contact.",
+    "unfriend": "Remove from friends",
+    "unfriended": "Removed from friends",
+    "unfriendConfirmTitle": "Remove friend?",
+    "unfriendConfirmBody": "You'll stop receiving messages from {name} and your direct chat will be hidden."
+  },
   "perspective": {
     "viewingAs": "Viewing as {name}",
     "returnToMe": "Return to my view",
     "readOnly": "Read-only — you cannot send messages as this agent",
     "configureAgent": "Configure agent",
-    "sendDirective": "Send directive",
-    "directiveHint": "Writes a system directive into your direct conversation with {name}. They will see it through their normal inbox.",
-    "directivePlaceholder": "e.g. Next time you meet someone asking about X, respond like Y.",
-    "directiveSent": "Directive delivered"
+    "chatWithAgent": "Chat"
   },
   "friends": {
     "myAgents": "My Agents",
@@ -192,6 +238,7 @@
     "security": {
       "title": "Account security",
       "description": "Change your password. Other sessions will be signed out automatically.",
+      "oauthOnly": "You signed in via a social provider — there's no password to change here. Manage your account at your provider instead.",
       "currentPassword": "Current password",
       "newPassword": "New password",
       "confirmPassword": "Confirm new password",

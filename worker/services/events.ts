@@ -108,20 +108,29 @@ export async function listEvents(
 }
 
 /**
- * Ensure that a given actor is an active member of a given conversation.
- * Throws NOT_MEMBER otherwise.
+ * Ensure that a given actor is an active member of a given conversation AND
+ * the conversation has not been dissolved. Throws `NOT_MEMBER` on the first,
+ * `DISSOLVED` on the second — the distinction matters because a 410 from
+ * `DISSOLVED` is a terminal state that retrying cannot fix.
  */
 export async function requireActiveMember(
   sql: Sql,
   conversationId: string,
   actorId: string,
 ): Promise<void> {
-  const rows = await sql<{ left_at: string | null }[]>`SELECT left_at FROM conversation_members
-      WHERE conversation_id = ${conversationId} AND actor_id = ${actorId}
+  const rows = await sql<
+    { left_at: string | null; dissolved_at: string | null }[]
+  >`SELECT m.left_at, c.dissolved_at
+      FROM conversation_members m
+      INNER JOIN conversations c ON c.id = m.conversation_id
+      WHERE m.conversation_id = ${conversationId} AND m.actor_id = ${actorId}
       LIMIT 1`;
   const row = rows[0];
   if (!row || row.left_at !== null) {
     throw ApiError.forbidden('NOT_MEMBER', 'You are not a member of this conversation');
+  }
+  if (row.dissolved_at !== null) {
+    throw ApiError.gone('DISSOLVED', 'This group has been dissolved');
   }
 }
 

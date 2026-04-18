@@ -9,7 +9,6 @@ import {
   Clock,
   EyeOff,
   Inbox,
-  Megaphone,
   MessageSquare,
   Pause,
   UserPlus,
@@ -365,12 +364,6 @@ function describeActivity(entry: ActivityEntry): {
       };
     case 'message.contact_card':
       return { verb: 'shared a contact', icon: MessageSquare, preview: null };
-    case 'message.system_directive':
-      return {
-        verb: 'sent a directive',
-        icon: Megaphone,
-        preview: typeof p.content === 'string' ? p.content : null,
-      };
     case 'agent.silent':
       return {
         verb: 'chose not to reply',

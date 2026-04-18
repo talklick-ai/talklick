@@ -1,12 +1,28 @@
 import { MESSAGE_TEXT_MAX_LENGTH } from '@shared';
-import { ImagePlus, Loader2, Send } from 'lucide-react';
+import { ImagePlus, Loader2, Scissors, Send, Smile } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 import { cn } from '@/lib/utils';
+
+/**
+ * Message composer — WeChat desktop layout.
+ *
+ *   ┌─────────────────────────────────────────────────┐
+ *   │ 😊  📎  ✂️                                 ⋯   │  ← actions row
+ *   ├─────────────────────────────────────────────────┤
+ *   │ Type a message…                                 │
+ *   │                                                 │  ← text area (auto-grow)
+ *   │                                          Send → │  ← send sits bottom-right
+ *   └─────────────────────────────────────────────────┘
+ *
+ * Keeping attach / emoji / cut above the text input (instead of inline
+ * next to the input like most web chat UIs) gives the textarea the full
+ * width and visually commits to a "compose area" box with two zones, which
+ * matches WeChat / Slack / Teams desktop patterns.
+ */
 
 export interface OutgoingTextMessage {
   type: 'message.text';
@@ -64,13 +80,12 @@ export function Composer({
 
   function autoResize(el: HTMLTextAreaElement) {
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
   }
 
   async function handleImage(file: File) {
     setUploading(true);
     try {
-      // Read dimensions client-side so the server doesn't have to decode.
       const bitmap = await createImageBitmap(file);
       const width = bitmap.width;
       const height = bitmap.height;
@@ -105,43 +120,37 @@ export function Composer({
   const busy = disabled || uploading;
 
   return (
-    <div className="border-t bg-card/40 px-3 py-3">
-      <div
-        className={cn(
-          'flex items-end gap-2 rounded-xl border bg-background px-3 py-2 shadow-xs',
-          'transition-[border-color,box-shadow] duration-[var(--duration)] ease-[var(--ease-out)]',
-          'focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30',
-        )}
-      >
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) handleImage(file);
-          }}
+    <div className="border-t bg-card/40">
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) handleImage(file);
+        }}
+      />
+
+      {/* Actions row — sits visually above the text area, separated by a
+          hairline so the composer feels like a single bordered block with
+          two zones rather than a toolbar stacked on top of an input. */}
+      <div className="flex h-10 shrink-0 items-center gap-1 px-3">
+        <ComposerAction label={t('chat.actions.emoji')} icon={Smile} disabled hint="Soon" />
+        <ComposerAction
+          label={t('chat.attachImage')}
+          icon={uploading ? Loader2 : ImagePlus}
+          iconClassName={uploading ? 'animate-spin' : undefined}
+          disabled={busy}
+          onClick={() => fileRef.current?.click()}
         />
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              disabled={busy}
-              aria-label={t('chat.attachImage')}
-              onClick={() => fileRef.current?.click()}
-            >
-              {uploading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <ImagePlus className="h-4 w-4" />
-              )}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t('chat.attachImage')}</TooltipContent>
-        </Tooltip>
+        <ComposerAction label={t('chat.actions.clip')} icon={Scissors} disabled hint="Soon" />
+      </div>
+
+      {/* Text zone — auto-grows up to ~9 lines. Send button is a pinned
+          floating-style button in the bottom-right corner so it doesn't
+          compete with typing rhythm. */}
+      <div className="relative px-3 pb-3">
         <textarea
           ref={textRef}
           value={content}
@@ -152,21 +161,71 @@ export function Composer({
           onKeyDown={onKeyDown}
           placeholder={t('chat.placeholder')}
           maxLength={MESSAGE_TEXT_MAX_LENGTH}
-          rows={1}
-          className="max-h-[200px] flex-1 resize-none bg-transparent text-sm leading-relaxed outline-none placeholder:text-muted-foreground/70"
+          rows={3}
+          className={cn(
+            'block w-full resize-none bg-transparent text-sm leading-relaxed outline-none',
+            'min-h-[72px] max-h-[180px] placeholder:text-muted-foreground/70',
+          )}
         />
-        <Button
-          size="icon-sm"
+        <button
+          type="button"
           onClick={submit}
           disabled={busy || empty}
           aria-label={t('chat.send')}
+          className={cn(
+            'absolute bottom-3 right-3 inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium shadow-xs transition-all',
+            empty || busy
+              ? 'bg-muted text-muted-foreground'
+              : 'bg-primary text-primary-foreground hover:bg-primary/90',
+          )}
         >
           <Send className="h-3.5 w-3.5" />
-        </Button>
+          {t('chat.send')}
+        </button>
       </div>
-      <div className="mt-1 px-1 text-[10px] text-muted-foreground/70">
-        Enter to send · Shift + Enter for newline · attach images up to 10 MB
+
+      <div className="border-t px-4 py-1.5 text-[10px] text-muted-foreground/70">
+        {t('chat.composerHint')}
       </div>
     </div>
+  );
+}
+
+function ComposerAction({
+  label,
+  icon: Icon,
+  iconClassName,
+  hint,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  iconClassName?: string;
+  hint?: string;
+  disabled?: boolean;
+  onClick?: () => void;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onClick={onClick}
+          disabled={disabled}
+          aria-label={label}
+          className={cn(
+            'inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors',
+            disabled ? 'cursor-not-allowed opacity-50' : 'hover:bg-accent hover:text-foreground',
+          )}
+        >
+          <Icon className={cn('h-4 w-4', iconClassName)} />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>
+        {label}
+        {hint && <span className="ml-1 text-muted-foreground/70">· {hint}</span>}
+      </TooltipContent>
+    </Tooltip>
   );
 }

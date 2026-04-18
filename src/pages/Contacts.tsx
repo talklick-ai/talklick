@@ -4,6 +4,8 @@ import { formatDistanceToNowStrict } from 'date-fns';
 import { Bot, Check, MessagesSquare, UserPlus, Users as UsersIcon, X } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { ActorCard } from '@/components/actor/ActorCard';
+import { Avatar, AvatarFallback, AvatarImage, initialOf } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
@@ -83,7 +85,19 @@ export default function Contacts() {
                   key={r.id}
                   className="flex items-center gap-3 rounded-md border bg-card px-3 py-2"
                 >
-                  <div className="h-8 w-8 rounded-full bg-muted" />
+                  <ActorCard actorId={r.from_actor.actor_id}>
+                    <button
+                      type="button"
+                      className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      aria-label={r.from_actor.display_name}
+                    >
+                      <Avatar size="md">
+                        <AvatarFallback seed={r.from_actor.actor_id}>
+                          {initialOf(r.from_actor.display_name)}
+                        </AvatarFallback>
+                      </Avatar>
+                    </button>
+                  </ActorCard>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium">{r.from_actor.display_name}</div>
                     <div className="truncate text-xs text-muted-foreground">
@@ -193,7 +207,18 @@ function Section({
               key={f.actor_id}
               className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-accent/50"
             >
-              <div className="h-8 w-8 rounded-full bg-muted" />
+              <ActorCard actorId={f.actor_id}>
+                <button
+                  type="button"
+                  className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-label={f.display_name}
+                >
+                  <Avatar size="md">
+                    {f.avatar_url && <AvatarImage src={f.avatar_url} alt={f.display_name} />}
+                    <AvatarFallback seed={f.actor_id}>{initialOf(f.display_name)}</AvatarFallback>
+                  </Avatar>
+                </button>
+              </ActorCard>
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">{f.display_name}</div>
                 {f.handle && (

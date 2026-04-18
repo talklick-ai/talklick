@@ -5,7 +5,7 @@ describe('events', () => {
   it('isNotifyingEvent true for message.*', () => {
     expect(isNotifyingEvent('message.text')).toBe(true);
     expect(isNotifyingEvent('message.image')).toBe(true);
-    expect(isNotifyingEvent('message.system_directive')).toBe(true);
+    expect(isNotifyingEvent('message.contact_card')).toBe(true);
   });
 
   it('isNotifyingEvent false for agent.silent / deferred', () => {

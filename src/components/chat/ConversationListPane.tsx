@@ -1,9 +1,30 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNowStrict } from 'date-fns';
-import { BellOff, BellRing, EyeOff, MoreHorizontal, Pin, PinOff, Plus, Search } from 'lucide-react';
+import {
+  Ban,
+  BellOff,
+  BellRing,
+  EyeOff,
+  MoreHorizontal,
+  Pin,
+  PinOff,
+  Plus,
+  Search,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Avatar, AvatarFallback, initialsOf } from '@/components/ui/avatar';
+import { ActorCard } from '@/components/actor/ActorCard';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Avatar, AvatarFallback, AvatarImage, initialOf } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,6 +34,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { GroupMosaicAvatar } from '@/components/ui/group-mosaic-avatar';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -23,14 +45,39 @@ import { qk } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 import { CreateConversationDialog } from './CreateConversationDialog';
 
+interface PeerSummary {
+  actor_id: string;
+  display_name: string;
+  avatar_url: string | null;
+  handle: string | null;
+  type: 'human' | 'agent';
+}
+
+interface MemberAvatar {
+  actor_id: string;
+  display_name: string;
+  avatar_url: string | null;
+}
+
 interface ConversationListItem {
   id: string;
   type: 'direct' | 'group';
   group_name: string | null;
+  group_avatar_url: string | null;
   last_event_at: string;
   pinned: boolean;
   muted_until: string | null;
   unread_count: number;
+  /** Caller's role. Owner-only actions (dissolve) gate on this. */
+  my_role: 'owner' | 'admin' | 'member';
+  /** Other participant — set only for `type === 'direct'`. */
+  peer: PeerSummary | null;
+  /** Comma-joined member names — set only for unnamed groups. */
+  group_preview: string | null;
+  /** First 9 members (by joined_at) — powers the mosaic group avatar. */
+  member_avatars: MemberAvatar[] | null;
+  /** Server-derived display label; safe to use as-is. */
+  title: string;
 }
 
 export function ConversationListPane() {
@@ -48,6 +95,10 @@ export function ConversationListPane() {
   });
 
   const linkBase = actingAs ? `/agents/${actingAs}/chat` : '/chat';
+  // Dissolving is irreversible — we gate it behind an AlertDialog driven by
+  // this controlled id (null = closed, conv_id = that conversation's confirm
+  // dialog is open). Sibling-of-menu rendering keeps Radix's focus trap happy.
+  const [dissolveTargetId, setDissolveTargetId] = useState<string | null>(null);
   const invalidate = () => qc.invalidateQueries({ queryKey: listKey });
 
   const patchSettings = useMutation({
@@ -67,13 +118,25 @@ export function ConversationListPane() {
     },
   });
 
+  const dissolve = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch(`/v1/conversations/${id}/dissolve`, { method: 'POST', body: JSON.stringify({}) }),
+    onSuccess: (_, id) => {
+      invalidate();
+      setDissolveTargetId(null);
+      if (id === conversationId) navigate(linkBase);
+    },
+  });
+
   return (
     <div className="flex h-full w-80 shrink-0 flex-col border-r bg-card/30">
-      <div className="flex items-center gap-1.5 border-b px-3 py-2">
+      {/* h-14 matches the rail's LogoHeader and the chat's title bar — so the
+          three column header dividers sit on one continuous horizontal line. */}
+      <div className="flex h-14 shrink-0 items-center gap-1.5 border-b px-3">
         <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
         <Input
           placeholder={t('common.search')}
-          className="h-8 border-0 bg-transparent shadow-none focus-visible:ring-0"
+          className="h-9 border-0 bg-transparent shadow-none focus-visible:ring-0"
         />
         {!actingAs && (
           <>
@@ -100,7 +163,7 @@ export function ConversationListPane() {
           <div className="space-y-1 p-2">
             {Array.from({ length: 6 }, (_, i) => i).map((i) => (
               <div key={i} className="flex items-center gap-3 p-2">
-                <Skeleton className="h-10 w-10 rounded-full" />
+                <Skeleton className="h-10 w-10 rounded-xl" />
                 <div className="flex-1 space-y-1.5">
                   <Skeleton className="h-3 w-2/3" />
                   <Skeleton className="h-2.5 w-1/3" />
@@ -116,8 +179,8 @@ export function ConversationListPane() {
           <ul className="px-1.5 py-1.5">
             {data.conversations.map((conv) => {
               const active = conv.id === conversationId;
-              const label = conv.group_name ?? conv.id;
               const muted = !!conv.muted_until && new Date(conv.muted_until) > new Date();
+              const canDissolve = conv.type === 'group' && conv.my_role === 'owner';
               return (
                 <li key={conv.id} className="group/row relative">
                   <Link
@@ -127,9 +190,7 @@ export function ConversationListPane() {
                       active ? 'bg-accent/80' : 'hover:bg-accent/50',
                     )}
                   >
-                    <Avatar size="md">
-                      <AvatarFallback seed={conv.id}>{initialsOf(label)}</AvatarFallback>
-                    </Avatar>
+                    <ConversationAvatar conv={conv} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="flex min-w-0 items-center gap-1 truncate text-sm font-medium">
@@ -137,7 +198,7 @@ export function ConversationListPane() {
                             <Pin className="h-3 w-3 shrink-0 text-muted-foreground" />
                           )}
                           {muted && <BellOff className="h-3 w-3 shrink-0 text-muted-foreground" />}
-                          <span className="truncate">{label}</span>
+                          <span className="truncate">{conv.title}</span>
                         </span>
                         <span className="tabular shrink-0 text-[11px] text-muted-foreground">
                           {formatDistanceToNowStrict(new Date(conv.last_event_at), {
@@ -214,6 +275,20 @@ export function ConversationListPane() {
                             <EyeOff />
                             {t('chat.actions.hide')}
                           </DropdownMenuItem>
+                          {canDissolve && (
+                            <DropdownMenuItem
+                              destructive
+                              onSelect={(e) => {
+                                // Defer to the AlertDialog — the click here
+                                // must not immediately fire the mutation.
+                                e.preventDefault();
+                                setDissolveTargetId(conv.id);
+                              }}
+                            >
+                              <Ban />
+                              {t('chat.actions.dissolve')}
+                            </DropdownMenuItem>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </div>
@@ -224,6 +299,83 @@ export function ConversationListPane() {
           </ul>
         )}
       </div>
+
+      <AlertDialog
+        open={dissolveTargetId !== null}
+        onOpenChange={(next) => !next && setDissolveTargetId(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('chat.actions.dissolve')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('chat.dissolveConfirm')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => dissolveTargetId && dissolve.mutate(dissolveTargetId)}
+              disabled={dissolve.isPending}
+            >
+              {dissolve.isPending ? t('common.loading') : t('common.confirm')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
+  );
+}
+
+/**
+ * Conversation-row avatar with the right shape per type:
+ *   • direct → peer's avatar (or seeded gradient + single initial)
+ *   • group with `group_avatar_url` → that image
+ *   • group without → WeChat-style mosaic of first 9 members
+ *   • group with no members yet → seeded gradient, conv id as seed
+ */
+function ConversationAvatar({ conv }: { conv: ConversationListItem }) {
+  if (conv.type === 'direct') {
+    const seed = conv.peer?.actor_id ?? conv.id;
+    const avatarNode = (
+      <Avatar size="md" className="cursor-pointer">
+        {conv.peer?.avatar_url && (
+          <AvatarImage src={conv.peer.avatar_url} alt={conv.peer.display_name} />
+        )}
+        <AvatarFallback seed={seed}>{initialOf(conv.title)}</AvatarFallback>
+      </Avatar>
+    );
+    // The ActorCard popover needs to open without navigating into the row's
+    // `<Link>`. A bare `onClick={e => e.preventDefault()}` on a span trips
+    // Biome's a11y rule; wrapping in a real `<button>` is the canonical fix —
+    // Radix still clones `onClick` onto this node via `asChild`, so the
+    // button only carries the preventDefault + keyboard semantics.
+    return conv.peer ? (
+      <ActorCard actorId={conv.peer.actor_id}>
+        <button
+          type="button"
+          onClick={(e) => e.preventDefault()}
+          className="inline-flex rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label={conv.peer.display_name}
+        >
+          {avatarNode}
+        </button>
+      </ActorCard>
+    ) : (
+      avatarNode
+    );
+  }
+  if (conv.group_avatar_url) {
+    return (
+      <Avatar size="md">
+        <AvatarImage src={conv.group_avatar_url} alt={conv.title} />
+        <AvatarFallback seed={conv.id}>{initialOf(conv.title)}</AvatarFallback>
+      </Avatar>
+    );
+  }
+  if (conv.member_avatars && conv.member_avatars.length > 0) {
+    return <GroupMosaicAvatar members={conv.member_avatars} size="md" />;
+  }
+  return (
+    <Avatar size="md">
+      <AvatarFallback seed={conv.id}>{initialOf(conv.title)}</AvatarFallback>
+    </Avatar>
   );
 }
