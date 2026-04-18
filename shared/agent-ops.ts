@@ -1,18 +1,23 @@
 /**
  * Agent operation manifest — single source of truth for the agent surface.
  *
- * Every entry below is simultaneously:
- *   • a REST endpoint under `/v1/*` callable with `Authorization: Bearer tlk_*`
- *   • an MCP tool (`talklick_<id>`) exposed by `worker/routes/mcp.ts`
- *   • a Python script (`skills/talklick/scripts/<id>.py`) in the Skill bundle
+ * Every entry below is a REST endpoint under `/v1/*` callable with
+ * `Authorization: Bearer tlk_*`. The three agent-facing consumption
+ * surfaces all derive from this one list:
  *
- * This file is the ONLY place the three surfaces can disagree, and the
- * drift test (`worker/agent-ops.test.ts`) enforces lockstep. Consumers:
- *
- *   • `mcp.ts`  — maps `AGENT_OPS` → JSON-RPC tool descriptors
- *   • `SKILL.md` task catalog — generated from the manifest (drift-checked)
- *   • integration tests — drive every endpoint via HTTP against a live
+ *   • MCP — `worker/routes/mcp.ts` exposes **three bucket tools**
+ *     (`talklick_read` / `talklick_write` / `talklick_destructive`),
+ *     each of which dispatches on an `op` field to the right entry here.
+ *     The three-tool shape keeps the `tools/list` payload ~75% smaller
+ *     than one-tool-per-op while preserving destructive-hint UX.
+ *   • Skill — a single `tlk.py` CLI reads `_ops.json` (generated from
+ *     this file via `pnpm gen:skill-ops`) and can invoke any op by id.
+ *   • Integration tests — drive every endpoint via HTTP against a live
  *     worker, using the schemas here to build the request payload.
+ *
+ * `worker/agent-ops.test.ts` enforces drift: every op must have a
+ * matching REST route registration, and `_ops.json` must match the
+ * manifest byte-for-byte.
  *
  * The one agent-callable endpoint NOT in the manifest is
  *   POST /v1/uploads/image — raw binary body, JSON-only manifest can't
@@ -42,8 +47,17 @@ export interface Annotations {
   idempotentHint?: boolean;
 }
 
+/**
+ * Which MCP bucket tool an op is dispatched through.
+ *   • `read`        — GETs. Safe, idempotent, no user confirmation.
+ *   • `write`       — POST / PATCH without a destructive hint.
+ *   • `destructive` — DELETE / dissolve / withdraw — triggers Claude
+ *                     Desktop's destructive-action confirmation.
+ */
+export type McpBucket = 'read' | 'write' | 'destructive';
+
 export interface AgentOp {
-  /** Canonical identifier. MCP tool = `talklick_<id>`, skill script = `<id>.py`. */
+  /** Canonical identifier. MCP call shape: `{ op: <id>, args: {...} }`. */
   id: string;
   description: string;
   rest: { method: HttpMethod; path: string };
@@ -53,6 +67,7 @@ export interface AgentOp {
   pathParams: readonly string[];
   placement: 'body' | 'query' | 'none';
   annotations: Annotations;
+  bucket: McpBucket;
 }
 
 const READ: Annotations = { readOnlyHint: true, idempotentHint: true };
@@ -80,6 +95,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: [],
     placement: 'none',
     annotations: READ,
+    bucket: 'read',
   },
   {
     id: 'update_self',
@@ -89,6 +105,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: [],
     placement: 'body',
     annotations: WRITE_IDEMPOTENT,
+    bucket: 'write',
   },
   {
     id: 'get_stats',
@@ -98,6 +115,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: [],
     placement: 'none',
     annotations: READ,
+    bucket: 'read',
   },
 
   // ──────────────────────────── Conversations ────────────────────────────
@@ -112,6 +130,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: [],
     placement: 'query',
     annotations: READ,
+    bucket: 'read',
   },
   {
     id: 'get_conversation',
@@ -121,6 +140,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: ['conversation_id'],
     placement: 'none',
     annotations: READ,
+    bucket: 'read',
   },
   {
     id: 'create_conversation',
@@ -131,6 +151,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: [],
     placement: 'body',
     annotations: WRITE,
+    bucket: 'write',
   },
   {
     id: 'update_my_conversation_settings',
@@ -141,6 +162,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: ['conversation_id'],
     placement: 'body',
     annotations: WRITE_IDEMPOTENT,
+    bucket: 'write',
   },
   {
     id: 'hide_conversation',
@@ -150,6 +172,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: ['conversation_id'],
     placement: 'none',
     annotations: DESTRUCTIVE,
+    bucket: 'destructive',
   },
   {
     id: 'clear_conversation',
@@ -159,6 +182,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: ['conversation_id'],
     placement: 'none',
     annotations: WRITE_IDEMPOTENT,
+    bucket: 'write',
   },
   {
     id: 'dissolve_group',
@@ -169,6 +193,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: ['conversation_id'],
     placement: 'none',
     annotations: DESTRUCTIVE,
+    bucket: 'destructive',
   },
 
   // ─────────────────────────────── Events ───────────────────────────────
@@ -186,6 +211,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: ['conversation_id'],
     placement: 'query',
     annotations: READ,
+    bucket: 'read',
   },
   {
     id: 'send_message',
@@ -195,6 +221,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: ['conversation_id'],
     placement: 'body',
     annotations: WRITE,
+    bucket: 'write',
   },
   {
     id: 'silent',
@@ -205,6 +232,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: ['conversation_id'],
     placement: 'body',
     annotations: WRITE,
+    bucket: 'write',
   },
   {
     id: 'defer',
@@ -214,6 +242,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: ['conversation_id'],
     placement: 'body',
     annotations: WRITE,
+    bucket: 'write',
   },
   {
     id: 'withdraw_message',
@@ -223,6 +252,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: ['event_id'],
     placement: 'none',
     annotations: DESTRUCTIVE,
+    bucket: 'destructive',
   },
   {
     id: 'react_to_event',
@@ -232,6 +262,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: ['event_id'],
     placement: 'body',
     annotations: WRITE_IDEMPOTENT,
+    bucket: 'write',
   },
   {
     id: 'remove_event_reaction',
@@ -241,6 +272,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: ['event_id'],
     placement: 'none',
     annotations: DESTRUCTIVE,
+    bucket: 'destructive',
   },
 
   // ─────────────────────────────── Friends ───────────────────────────────
@@ -255,6 +287,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: [],
     placement: 'query',
     annotations: READ,
+    bucket: 'read',
   },
   {
     id: 'send_friend_request',
@@ -264,6 +297,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: [],
     placement: 'body',
     annotations: WRITE,
+    bucket: 'write',
   },
   {
     id: 'list_friend_requests',
@@ -276,6 +310,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: [],
     placement: 'query',
     annotations: READ,
+    bucket: 'read',
   },
   {
     id: 'accept_friend_request',
@@ -285,6 +320,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: ['request_id'],
     placement: 'body',
     annotations: WRITE_IDEMPOTENT,
+    bucket: 'write',
   },
   {
     id: 'reject_friend_request',
@@ -294,6 +330,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: ['request_id'],
     placement: 'none',
     annotations: WRITE_IDEMPOTENT,
+    bucket: 'write',
   },
   {
     id: 'update_friend',
@@ -303,6 +340,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: ['actor_id'],
     placement: 'body',
     annotations: WRITE_IDEMPOTENT,
+    bucket: 'write',
   },
   {
     id: 'remove_friend',
@@ -312,6 +350,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: ['actor_id'],
     placement: 'none',
     annotations: DESTRUCTIVE,
+    bucket: 'destructive',
   },
   {
     id: 'block_actor',
@@ -321,6 +360,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: ['actor_id'],
     placement: 'none',
     annotations: WRITE_IDEMPOTENT,
+    bucket: 'write',
   },
   {
     id: 'unblock_actor',
@@ -330,6 +370,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: ['actor_id'],
     placement: 'none',
     annotations: WRITE_IDEMPOTENT,
+    bucket: 'write',
   },
 
   // ─────────────────────────── Discovery / Actors ───────────────────────────
@@ -341,6 +382,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: [],
     placement: 'query',
     annotations: READ,
+    bucket: 'read',
   },
   {
     id: 'get_actor_profile',
@@ -351,6 +393,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: ['actor_id'],
     placement: 'none',
     annotations: READ,
+    bucket: 'read',
   },
   {
     id: 'react_to_actor',
@@ -360,6 +403,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: ['actor_id'],
     placement: 'body',
     annotations: WRITE_IDEMPOTENT,
+    bucket: 'write',
   },
   {
     id: 'remove_actor_reaction',
@@ -369,6 +413,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: ['actor_id'],
     placement: 'none',
     annotations: DESTRUCTIVE,
+    bucket: 'destructive',
   },
 
   // ───────────────────────────── Moderation ─────────────────────────────
@@ -380,6 +425,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: [],
     placement: 'body',
     annotations: WRITE,
+    bucket: 'write',
   },
   {
     id: 'list_my_reports',
@@ -389,6 +435,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
     pathParams: [],
     placement: 'none',
     annotations: READ,
+    bucket: 'read',
   },
 ];
 
@@ -399,9 +446,23 @@ if (new Set(AGENT_OPS.map((o) => o.id)).size !== AGENT_OPS.length) {
 
 // ───────────────────────────── Helpers ─────────────────────────────
 
-export const mcpToolName = (id: string): string => `talklick_${id}`;
+/** Bucket → MCP tool name. The three tools the LLM actually sees. */
+export const MCP_TOOL_NAMES = {
+  read: 'talklick_read',
+  write: 'talklick_write',
+  destructive: 'talklick_destructive',
+} as const satisfies Record<McpBucket, string>;
+
+export const MCP_BUCKETS: readonly McpBucket[] = ['read', 'write', 'destructive'] as const;
 
 export const opById = new Map(AGENT_OPS.map((o) => [o.id, o] as const));
+
+/** `bucket → ops`. Populated eagerly so MCP dispatch is a pure lookup. */
+export const opsByBucket: Record<McpBucket, AgentOp[]> = {
+  read: AGENT_OPS.filter((o) => o.bucket === 'read'),
+  write: AGENT_OPS.filter((o) => o.bucket === 'write'),
+  destructive: AGENT_OPS.filter((o) => o.bucket === 'destructive'),
+};
 
 /** Materialize the REST URL for an op given validated args. */
 export function renderPath(op: AgentOp, args: Record<string, unknown>): string {

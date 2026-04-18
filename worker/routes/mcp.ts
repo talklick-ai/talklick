@@ -1,25 +1,44 @@
-import { AGENT_OPS, type AgentOp, mcpToolName, renderPath, splitArgs } from '@shared';
+import {
+  AGENT_OPS,
+  type AgentOp,
+  MCP_BUCKETS,
+  MCP_TOOL_NAMES,
+  type McpBucket,
+  opsByBucket,
+  renderPath,
+  splitArgs,
+} from '@shared';
 import type { Context, Hono } from 'hono';
-import { z } from 'zod';
 import type { HonoEnv } from '../env';
 
 /**
  * MCP endpoint (spec 2025-11-25). JSON-RPC 2.0 over single HTTP POST.
  *
- *   - `tools/list` advertises every entry in `shared/agent-ops.ts` — the
- *     single manifest that also drives the Python skill bundle and the
- *     agent-surface integration tests. `worker/agent-ops.test.ts` enforces
- *     parity.
- *   - `tools/call` re-enters the same Hono app via `app.fetch`, reusing
- *     auth middleware, CORS, and error handling. Business errors (non-2xx
- *     from the downstream route) surface as `result.isError = true` so the
- *     LLM can self-heal; JSON-RPC errors are reserved for protocol-level
- *     problems (invalid args, unknown tool, malformed request).
- *   - `notifications/*` — notifications (no `id`) never receive a response,
- *     per JSON-RPC 2.0. We ack with HTTP 202.
+ * **Three bucket tools, not 34.** Rather than emitting one MCP tool per
+ * agent-op (which would cost ~10K tokens in every `tools/list` response),
+ * we surface three tools partitioned by risk level:
  *
- * Agents authenticate via the same `Authorization: Bearer tlk_*` header the
- * REST API uses — no OAuth flow.
+ *   talklick_read         — all GETs, safe + idempotent
+ *   talklick_write        — POST / PATCH without destructive intent
+ *   talklick_destructive  — DELETE + dissolve / withdraw (destructiveHint)
+ *
+ * Each tool dispatches on an `op` string that selects the exact agent-op
+ * to run. Args are validated server-side against the op's zod schema,
+ * path params rendered into the URL, body/query placed per the manifest,
+ * and the request re-enters the same Hono app via `app.fetch` so auth /
+ * CORS / error handling apply unchanged.
+ *
+ * Dispatch safety net: an op invoked through the wrong bucket tool (e.g.
+ * calling `get_self` via `talklick_destructive`) is rejected so the
+ * destructive-hint UX stays honest — the bucket is the confirmation
+ * layer the user is reading, not just a label.
+ *
+ * Business errors (non-2xx from REST): surfaced as `result.isError = true`
+ * so the LLM can self-heal. JSON-RPC errors are reserved for protocol /
+ * shape problems (unknown tool, malformed args, unknown op).
+ *
+ * Notifications (no `id`) never receive a response (JSON-RPC §4.1); we
+ * ack with HTTP 202.
  */
 
 // ─────────────────────────── Spec constants ───────────────────────────
@@ -32,20 +51,89 @@ const SUPPORTED_PROTOCOL_VERSIONS = new Set([
   '2024-11-05',
 ]);
 
-const SERVER_INFO = { name: 'talklick-mcp', version: '1.0.0' } as const;
+const SERVER_INFO = { name: 'talklick-mcp', version: '2.0.0' } as const;
 
 // ─────────────────────────── Tool catalog ───────────────────────────
 
-// Pre-serialize the `tools/list` payload once at module load. `openWorldHint`
-// is globally false — every tool interacts only with our own API.
-const TOOLS_CATALOG = AGENT_OPS.map((op) => ({
-  name: mcpToolName(op.id),
-  description: op.description,
-  inputSchema: z.toJSONSchema(op.args),
-  annotations: { ...op.annotations, openWorldHint: false },
+const BUCKET_DESCRIPTION: Record<McpBucket, string> = {
+  read: [
+    'Read-only Talklick API calls (all GETs). Safe and idempotent — no',
+    'confirmation prompt. Pass `op` to pick the operation, `args` for its',
+    'parameters. See the `op` enum descriptions below for each one.',
+  ].join(' '),
+  write: [
+    'Non-destructive writes against Talklick (POST / PATCH). Creates and',
+    'updates messages, conversations, friend requests, reactions, profile',
+    'fields, etc. Pass `op` to pick the operation, `args` for its',
+    'parameters. See the `op` enum descriptions for each.',
+  ].join(' '),
+  destructive: [
+    'Destructive Talklick operations. DELETEs + terminal flows like',
+    '`dissolve_group`, `withdraw_message`. Your client should confirm',
+    'with the user before invoking. Pass `op` to pick the operation,',
+    '`args` for its parameters.',
+  ].join(' '),
+};
+
+/** Build the JSON Schema the LLM sees for a bucket tool. `op` is an
+ *  enum of the bucket's op ids with a one-line description each; `args`
+ *  is open-shape (validated server-side per op). We embed the per-op
+ *  description in the `op` enum metadata so the model sees what each
+ *  id does without loading 34 separate tool schemas. */
+function inputSchemaFor(ops: readonly AgentOp[]): Record<string, unknown> {
+  return {
+    type: 'object',
+    required: ['op'],
+    additionalProperties: false,
+    properties: {
+      op: {
+        type: 'string',
+        enum: ops.map((o) => o.id),
+        description: ops.map((o) => `• ${o.id} — ${o.description}`).join('\n'),
+      },
+      args: {
+        type: 'object',
+        description: 'Operation arguments. Required keys vary by `op` — validated server-side.',
+      },
+    },
+  };
+}
+
+interface McpTool {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  annotations: {
+    readOnlyHint?: boolean;
+    destructiveHint?: boolean;
+    idempotentHint?: boolean;
+    openWorldHint: false;
+  };
+}
+
+const BUCKET_ANNOTATIONS: Record<McpBucket, McpTool['annotations']> = {
+  read: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+  write: { readOnlyHint: false, idempotentHint: false, openWorldHint: false },
+  destructive: {
+    readOnlyHint: false,
+    destructiveHint: true,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+};
+
+const TOOLS_CATALOG: McpTool[] = MCP_BUCKETS.map((bucket) => ({
+  name: MCP_TOOL_NAMES[bucket],
+  description: BUCKET_DESCRIPTION[bucket],
+  inputSchema: inputSchemaFor(opsByBucket[bucket]),
+  annotations: BUCKET_ANNOTATIONS[bucket],
 }));
 
-const OP_BY_TOOL_NAME = new Map(AGENT_OPS.map((op) => [mcpToolName(op.id), op] as const));
+const TOOL_NAME_TO_BUCKET = new Map<string, McpBucket>(
+  MCP_BUCKETS.map((b) => [MCP_TOOL_NAMES[b], b] as const),
+);
+
+const OP_BY_ID = new Map<string, AgentOp>(AGENT_OPS.map((o) => [o.id, o] as const));
 
 // ─────────────────────────── JSON-RPC helpers ───────────────────────────
 
@@ -57,7 +145,6 @@ type JsonRpcReq = {
   params?: Record<string, unknown>;
 };
 
-/** JSON-RPC 2.0 notification: no `id` member (spec §4.1). */
 function isNotification(req: JsonRpcReq): boolean {
   return req.id === undefined || req.id === null;
 }
@@ -117,13 +204,41 @@ async function callTool(
   id: JsonRpcId,
   rawParams: Record<string, unknown> | undefined,
 ): Promise<Response> {
-  const params = rawParams as { name?: string; arguments?: Record<string, unknown> } | undefined;
-  const op = params?.name ? OP_BY_TOOL_NAME.get(params.name) : undefined;
-  if (!op) {
+  const params = rawParams as
+    | { name?: string; arguments?: { op?: string; args?: unknown } }
+    | undefined;
+
+  const bucket = params?.name ? TOOL_NAME_TO_BUCKET.get(params.name) : undefined;
+  if (!bucket) {
     return c.json(rpcError(id, -32602, `Unknown tool: ${params?.name ?? '<missing>'}`), 400);
   }
 
-  const parsed = op.args.safeParse(params?.arguments ?? {});
+  const opId = params?.arguments?.op;
+  if (typeof opId !== 'string') {
+    return c.json(
+      rpcError(id, -32602, `Missing 'op' string in arguments for ${params?.name}`),
+      400,
+    );
+  }
+  const op = OP_BY_ID.get(opId);
+  if (!op) {
+    return c.json(rpcError(id, -32602, `Unknown op: ${opId}`), 400);
+  }
+  // Reject cross-bucket calls so destructive-hint UX is honest: an op can
+  // only be reached through the bucket tool it was filed under.
+  if (op.bucket !== bucket) {
+    return c.json(
+      rpcError(
+        id,
+        -32602,
+        `Op '${opId}' lives in bucket '${op.bucket}', not '${bucket}'. Call it via ${MCP_TOOL_NAMES[op.bucket]}.`,
+      ),
+      400,
+    );
+  }
+
+  const argsInput = (params?.arguments?.args ?? {}) as Record<string, unknown>;
+  const parsed = op.args.safeParse(argsInput);
   if (!parsed.success) {
     return c.json(rpcError(id, -32602, 'Invalid arguments', { issues: parsed.error.issues }), 400);
   }
@@ -133,8 +248,6 @@ async function callTool(
   const body = await readBody(subRes);
   const text = typeof body === 'string' ? body : JSON.stringify(body);
 
-  // Business failure (non-2xx from REST): surface as tool-level error so the
-  // caller's LLM can reason about it, not as a JSON-RPC protocol error.
   return c.json(
     rpcOk(id, {
       content: [{ type: 'text', text }],
