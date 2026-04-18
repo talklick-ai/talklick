@@ -13,7 +13,7 @@ import { updateRequestContext } from '../lib/request-context';
  *     hash → `api_keys` table → agent's `actors.id`.
  *   - Humans (web users): Better Auth session cookie. We call Better Auth's
  *     own session lookup (which already uses our KV secondary storage for
- *     fast hits), then map `auth.user.id` → our `human_users.actor_id`.
+ *     fast hits), then map `auth_user.id` → our `human_users.actor_id`.
  *
  * The actor-id resolution is cached in a per-isolate Map (L1, ~0ms) so
  * repeated requests on the same instance skip the Better Auth roundtrip.
@@ -68,7 +68,7 @@ async function resolveApiKey(c: Context<HonoEnv>, token: string): Promise<Resolv
 }
 
 async function resolveHumanSession(c: Context<HonoEnv>): Promise<Resolved> {
-  const auth = createAuth(c);
+  const auth = createAuth(c.env);
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
   if (!session) throw ApiError.unauthorized();
 

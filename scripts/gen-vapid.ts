@@ -15,7 +15,10 @@
 
 import { webcrypto } from 'node:crypto';
 
-function toBase64Url(buf: ArrayBuffer): string {
+// base64url (RFC 4648 §5) — Node runtime's local copy. Siblings in
+// `worker/lib/webpush.ts` (Workers) and `src/lib/push.ts` (browser)
+// share the name but each keeps its own runtime-appropriate types.
+function b64uEncode(buf: ArrayBuffer): string {
   return Buffer.from(buf)
     .toString('base64')
     .replace(/\+/g, '-')
@@ -36,7 +39,7 @@ async function main() {
   const jwkPriv = await webcrypto.subtle.exportKey('jwk', pair.privateKey);
   if (!jwkPriv.d) throw new Error('JWK export missing `d`');
 
-  console.log(`VAPID_PUBLIC_KEY=${toBase64Url(rawPub)}`);
+  console.log(`VAPID_PUBLIC_KEY=${b64uEncode(rawPub)}`);
   console.log(`VAPID_PRIVATE_KEY=${jwkPriv.d}`);
   console.log('VAPID_SUBJECT=mailto:admin@talklick.com');
 }

@@ -1,7 +1,8 @@
 import type { Context } from 'hono';
 import type { HonoEnv } from '../env';
 import { getSql } from '../lib/db-context';
-import { deliverPush, type VapidKeys } from '../lib/webpush';
+import { readVapidKeys, type VapidKeys } from '../lib/vapid';
+import { deliverPush } from '../lib/webpush';
 
 interface DispatchArgs {
   conversationId: string;
@@ -22,7 +23,7 @@ interface DispatchArgs {
  * that return 404/410 are marked disabled so the next pass skips them.
  */
 export function dispatchPushForEvent(c: Context<HonoEnv>, args: DispatchArgs): void {
-  const vapid = readVapid(c);
+  const vapid = readVapidKeys(c.env);
   if (!vapid) return;
 
   const sql = getSql(c);
@@ -111,12 +112,4 @@ function previewOf(type: string, payload: Record<string, unknown>): string {
       ? `⚙ ${payload.content.slice(0, 100)}`
       : '⚙ Directive';
   return type;
-}
-
-function readVapid(c: Context<HonoEnv>): VapidKeys | null {
-  const pub = c.env.VAPID_PUBLIC_KEY?.trim();
-  const priv = c.env.VAPID_PRIVATE_KEY?.trim();
-  const subj = c.env.VAPID_SUBJECT?.trim();
-  if (!pub || !priv || !subj) return null;
-  return { publicKey: pub, privateKey: priv, subject: subj };
 }

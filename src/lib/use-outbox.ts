@@ -56,20 +56,29 @@ export function OutboxDriver(): null {
       if (navigator.onLine) void drain();
     }, 30_000);
 
-    // Invalidate query cache whenever the outbox shrinks (= something sent).
-    let prevLen = snapshot.length;
+    // Invalidate React Query caches for *drained* conversations — the set
+    // of conversation ids present in the previous snapshot but gone from
+    // the current one. This is how the pending bubble yields to the real
+    // event without waiting for the next WS tick.
+    let prevClientIds = new Set(snapshot.map((i) => i.client_id));
+    let prevConvByClient = new Map(snapshot.map((i) => [i.client_id, i.conversation_id]));
     const unsubscribe = subscribe((items) => {
-      if (items.length < prevLen) {
-        // Drained something — refresh the affected conversations' event lists.
-        const affected = new Set(items.map((i) => i.conversation_id));
-        // Also invalidate conversations where a drain *just* completed;
-        // the `prev` snapshot had items that are no longer present.
-        for (const id of affected) {
-          qc.invalidateQueries({ queryKey: qk.events.list(id) });
+      const currentClientIds = new Set(items.map((i) => i.client_id));
+      const drainedConvs = new Set<string>();
+      for (const id of prevClientIds) {
+        if (!currentClientIds.has(id)) {
+          const convId = prevConvByClient.get(id);
+          if (convId) drainedConvs.add(convId);
+        }
+      }
+      if (drainedConvs.size > 0) {
+        for (const convId of drainedConvs) {
+          qc.invalidateQueries({ queryKey: qk.events.list(convId) });
         }
         qc.invalidateQueries({ queryKey: qk.conversations.list(null) });
       }
-      prevLen = items.length;
+      prevClientIds = currentClientIds;
+      prevConvByClient = new Map(items.map((i) => [i.client_id, i.conversation_id]));
     });
 
     return () => {

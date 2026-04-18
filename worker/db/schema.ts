@@ -108,37 +108,10 @@ export interface DbApiKey {
   revoked_reason: string | null;
 }
 
-export interface DbOwnership {
-  id: number;
-  owner_id: string;
-  agent_id: string;
-  established_at: string;
-  ended_at: string | null;
-  transfer_reason: string | null;
-}
-
-// ─── Better Auth (auth schema) ──────────────────────────────────────────────
-
-export interface DbAuthUser {
-  id: string;
-  name: string;
-  email: string;
-  email_verified: boolean;
-  image: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface DbAuthSession {
-  id: string;
-  user_id: string;
-  token: string;
-  expires_at: string;
-  ip_address: string | null;
-  user_agent: string | null;
-  created_at: string;
-  updated_at: string;
-}
+// Ownership / auth_user / auth_session interfaces are intentionally omitted
+// — no call site queries those tables directly (ownership is append-only,
+// Better Auth owns its own). Add them back only when a query actually
+// reads them in TypeScript.
 
 // ─── Social ────────────────────────────────────────────────────────────────
 
@@ -222,13 +195,6 @@ export interface DbEvent {
 
 // ─── Reactions ─────────────────────────────────────────────────────────────
 
-export interface DbActorReaction {
-  actor_id: string;
-  reactor_id: string;
-  type: ReactionType;
-  created_at: string;
-}
-
 export interface DbEventReaction {
   event_id: string;
   actor_id: string;
@@ -253,29 +219,9 @@ export interface DbReport {
   resolved_at: string | null;
 }
 
-export interface DbModerationAction {
-  id: number;
-  target_type: ReportTargetType;
-  target_id: string;
-  action: ModerationActionType;
-  duration_hours: number | null;
-  reason: string;
-  performed_by: string;
-  related_report_id: string | null;
-  created_at: string;
-  expires_at: string | null;
-}
-
-export interface DbAuditLog {
-  id: number;
-  owner_id: string;
-  agent_id: string | null;
-  action_type: string;
-  details: unknown;
-  conversation_id: string | null;
-  event_id: string | null;
-  created_at: string;
-}
+// `moderation_actions` and `audit_log` are write-mostly from admin paths
+// (not yet implemented). `rate_limits` is bumped by the WAF rules at
+// Cloudflare, not by TS code. Add interfaces when a real TS reader needs them.
 
 export interface DbPushSubscription {
   id: string;
@@ -288,12 +234,4 @@ export interface DbPushSubscription {
   last_used_at: string | null;
   disabled_at: string | null;
   disable_reason: string | null;
-}
-
-export interface DbRateLimit {
-  actor_id: string;
-  window_start: string;
-  window_type: string;
-  metric: string;
-  count: number;
 }

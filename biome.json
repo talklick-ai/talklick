@@ -11,7 +11,6 @@
       "!**/node_modules",
       "!**/dist",
       "!**/build",
-      "!**/.turbo",
       "!**/.wrangler",
       "!**/coverage",
       "!**/.references",

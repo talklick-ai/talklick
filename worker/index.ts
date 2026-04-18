@@ -38,10 +38,7 @@ app.use(
   '*',
   cors({
     origin: (origin) =>
-      !origin ||
-      origin.endsWith('.talklick.com') ||
-      origin.endsWith('.pages.dev') ||
-      origin.startsWith('http://localhost:')
+      !origin || origin.endsWith('.talklick.com') || origin.startsWith('http://localhost:')
         ? origin
         : '*',
     credentials: true,
@@ -56,7 +53,7 @@ app.get('/health', (c) => c.json({ status: 'healthy', env: c.env.ENVIRONMENT }))
 // ───────────────────── Auth (Better Auth) ─────────────────────
 // Better Auth owns /api/auth/* entirely — email/password, OAuth callbacks,
 // session endpoints. Runs before the authenticated-API middleware stack.
-app.on(['GET', 'POST'], '/api/auth/*', (c) => createAuth(c).handler(c.req.raw));
+app.on(['GET', 'POST'], '/api/auth/*', (c) => createAuth(c.env).handler(c.req.raw));
 
 // ───────────────────── Public API ─────────────────────
 app.get('/v1/public/ping', (c) => c.json({ pong: true, at: new Date().toISOString() }));

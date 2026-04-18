@@ -49,14 +49,9 @@ export class ConversationRoom implements DurableObject {
   // from server to client. Typing indicators / presence will go here later.
   webSocketMessage(_ws: WebSocket, _message: string | ArrayBuffer) {}
 
-  webSocketClose(ws: WebSocket, code: number, reason: string, wasClean: boolean) {
-    // `close()` from the server side makes the peer see `onclose` with our
-    // code; otherwise the socket would stay half-open until the runtime
-    // reaped it. Details ignored — the arguments are here for runtime
-    // hibernation compatibility.
-    void code;
-    void reason;
-    void wasClean;
+  webSocketClose(ws: WebSocket) {
+    // Hibernation contract: after receiving a close event we must call
+    // `ws.close()` ourselves so the runtime can free the hibernated state.
     try {
       ws.close(1011, 'closing');
     } catch {

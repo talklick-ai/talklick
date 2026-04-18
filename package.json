@@ -23,8 +23,7 @@
     "db:seed": "tsx worker/db/seed.ts",
     "db:reset": "tsx worker/db/reset.ts",
     "gen:vapid": "tsx scripts/gen-vapid.ts",
-    "clean": "rm -rf node_modules dist .wrangler *.tsbuildinfo worker/*.tsbuildinfo",
-    "prepare": "husky || true"
+    "clean": "rm -rf node_modules dist .wrangler *.tsbuildinfo worker/*.tsbuildinfo"
   },
   "dependencies": {
     "@neondatabase/serverless": "^0.10.4",
@@ -72,8 +71,6 @@
     "@vitejs/plugin-react": "^6.0.1",
     "dotenv": "^16.4.7",
     "happy-dom": "^15.11.7",
-    "husky": "^9.1.7",
-    "lint-staged": "^15.3.0",
     "pg": "^8.13.1",
     "tailwindcss": "^4.2.2",
     "tsx": "^4.21.0",
@@ -81,10 +78,5 @@
     "vite": "^8.0.8",
     "vitest": "^2.1.8",
     "wrangler": "^4.83.0"
-  },
-  "lint-staged": {
-    "*.{ts,tsx,js,jsx,json,css}": [
-      "biome check --write --no-errors-on-unmatched"
-    ]
   }
 }

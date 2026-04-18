@@ -1,19 +1,18 @@
 import { Pool } from '@neondatabase/serverless';
 import { type LogLevel, log } from '@shared';
 import { betterAuth } from 'better-auth';
-import type { Context } from 'hono';
-import type { HonoEnv } from '../env';
+import type { Env } from '../env';
 
 /**
- * Build a Better Auth instance bound to the current request's env.
+ * Build a Better Auth instance from the current request's env bindings.
  *
  * Storage layout:
  *   - Primary: Neon WebSocket Pool. Better Auth detects the pg-compatible
  *     `connect` method and wraps it in a Kysely PostgresDialect internally,
- *     so no explicit adapter package is required. Sessions/users/accounts
+ *     so no explicit adapter package is required. Users/accounts/sessions
  *     live in `public.auth_*` tables from migrations/schema.sql.
- *   - Secondary: SESSION_CACHE KV, used for transient state (rate-limit
- *     counters, session cache). Keeps Neon traffic down on the hot path.
+ *   - Secondary: SESSION_CACHE KV for session-cache fast path so most
+ *     requests don't hit Neon at all.
  *
  * The pool is a lazy module-level singleton per isolate. Cloudflare reuses
  * isolates across requests when it can, so one WebSocket handshake amortizes
@@ -36,8 +35,7 @@ function getAuthPool(connectionString: string): Pool {
   return poolSingleton;
 }
 
-export function createAuth(c: Context<HonoEnv>) {
-  const env = c.env;
+export function createAuth(env: Env) {
   const pool = getAuthPool(env.DATABASE_URL);
 
   return betterAuth({

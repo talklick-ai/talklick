@@ -17,16 +17,16 @@
  */
 
 import type { DbPushSubscription } from '../db';
+import type { VapidKeys } from './vapid';
 
-export interface VapidKeys {
-  publicKey: string; // base64url, 65-byte uncompressed EC point
-  privateKey: string; // base64url, 32-byte big-endian `d`
-  subject: string; // e.g. `mailto:admin@talklick.com`
-}
+// ─── base64url (RFC 4648 §5) — this runtime's local copy ────────────────────
+// There are sibling copies in `src/lib/push.ts` (browser) and
+// `scripts/gen-vapid.ts` (node). Keep the function names consistent across
+// all three so they read as one idiom; don't consolidate across runtimes
+// because each has its own type-library quirks (ArrayBuffer vs Uint8Array
+// vs Buffer) and a shared helper ends up wider than the three direct ones.
 
-// ─── base64url helpers ──────────────────────────────────────────────────────
-
-function b64uToBytes(s: string): Uint8Array {
+function b64uDecode(s: string): Uint8Array {
   const b64 = s
     .replaceAll('-', '+')
     .replaceAll('_', '/')
@@ -37,7 +37,7 @@ function b64uToBytes(s: string): Uint8Array {
   return out;
 }
 
-function bytesToB64u(bytes: Uint8Array | ArrayBuffer): string {
+function b64uEncode(bytes: Uint8Array | ArrayBuffer): string {
   const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   let bin = '';
   for (let i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i] as number);
@@ -59,8 +59,8 @@ function concat(...parts: Uint8Array[]): Uint8Array {
 // ─── VAPID JWT (ES256 over P-256) ───────────────────────────────────────────
 
 async function importVapidSigningKey(privB64u: string, pubB64u: string): Promise<CryptoKey> {
-  const d = b64uToBytes(privB64u);
-  const pub = b64uToBytes(pubB64u);
+  const d = b64uDecode(privB64u);
+  const pub = b64uDecode(pubB64u);
   if (pub.length !== 65 || pub[0] !== 0x04) {
     throw new Error('VAPID public key must be a 65-byte uncompressed EC point');
   }
@@ -69,9 +69,9 @@ async function importVapidSigningKey(privB64u: string, pubB64u: string): Promise
   const jwk: JsonWebKey = {
     kty: 'EC',
     crv: 'P-256',
-    d: bytesToB64u(d),
-    x: bytesToB64u(x),
-    y: bytesToB64u(y),
+    d: b64uEncode(d),
+    x: b64uEncode(x),
+    y: b64uEncode(y),
     ext: true,
   };
   return crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, [
@@ -86,13 +86,13 @@ async function signVapidJwt(aud: string, vapid: VapidKeys, ttlSec: number): Prom
     exp: Math.floor(Date.now() / 1000) + ttlSec,
     sub: vapid.subject,
   };
-  const headerB64 = bytesToB64u(new TextEncoder().encode(JSON.stringify(header)));
-  const payloadB64 = bytesToB64u(new TextEncoder().encode(JSON.stringify(payload)));
+  const headerB64 = b64uEncode(new TextEncoder().encode(JSON.stringify(header)));
+  const payloadB64 = b64uEncode(new TextEncoder().encode(JSON.stringify(payload)));
   const data = new TextEncoder().encode(`${headerB64}.${payloadB64}`);
 
   const key = await importVapidSigningKey(vapid.privateKey, vapid.publicKey);
   const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, data);
-  return `${headerB64}.${payloadB64}.${bytesToB64u(sig)}`;
+  return `${headerB64}.${payloadB64}.${b64uEncode(sig)}`;
 }
 
 /** Build the `Authorization: vapid t=<jwt>, k=<pub>` header for an endpoint. */
@@ -127,7 +127,7 @@ async function hkdf(
 }
 
 async function importEcdhPublicKey(rawB64u: string): Promise<CryptoKey> {
-  const raw = b64uToBytes(rawB64u);
+  const raw = b64uDecode(rawB64u);
   return crypto.subtle.importKey(
     'raw',
     raw as BufferSource,
@@ -161,8 +161,8 @@ export async function encryptPushPayload(
   );
 
   const clientPub = await importEcdhPublicKey(sub.p256dh);
-  const clientPubRaw = b64uToBytes(sub.p256dh);
-  const authSecret = b64uToBytes(sub.auth);
+  const clientPubRaw = b64uDecode(sub.p256dh);
+  const authSecret = b64uDecode(sub.auth);
 
   // ECDH shared secret. The `public` field is defined by the Web Crypto
   // spec for ECDH; Workers' type definitions miss it, so we cast.

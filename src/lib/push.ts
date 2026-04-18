@@ -54,9 +54,13 @@ async function fetchPublicKey(): Promise<string | null> {
   }
 }
 
-function urlBase64ToBuffer(base64: string): ArrayBuffer {
-  const pad = '='.repeat((4 - (base64.length % 4)) % 4);
-  const b64 = (base64 + pad).replaceAll('-', '+').replaceAll('_', '/');
+// base64url (RFC 4648 §5) — browser runtime's local copy. Siblings in
+// `worker/lib/webpush.ts` (Workers) and `scripts/gen-vapid.ts` (Node)
+// share the name but each keeps its own runtime-appropriate types.
+
+function b64uDecode(s: string): ArrayBuffer {
+  const pad = '='.repeat((4 - (s.length % 4)) % 4);
+  const b64 = (s + pad).replaceAll('-', '+').replaceAll('_', '/');
   const raw = atob(b64);
   const buf = new ArrayBuffer(raw.length);
   const view = new Uint8Array(buf);
@@ -64,7 +68,7 @@ function urlBase64ToBuffer(base64: string): ArrayBuffer {
   return buf;
 }
 
-function b64uFromBuffer(buf: ArrayBuffer | null): string {
+function b64uEncode(buf: ArrayBuffer | null): string {
   if (!buf) return '';
   const bytes = new Uint8Array(buf);
   let bin = '';
@@ -93,12 +97,12 @@ export async function subscribeToPush(): Promise<
   if (!sub) {
     sub = await reg.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: urlBase64ToBuffer(publicKey),
+      applicationServerKey: b64uDecode(publicKey),
     });
   }
 
-  const p256dh = b64uFromBuffer(sub.getKey('p256dh'));
-  const auth = b64uFromBuffer(sub.getKey('auth'));
+  const p256dh = b64uEncode(sub.getKey('p256dh'));
+  const auth = b64uEncode(sub.getKey('auth'));
 
   try {
     const saved = await apiFetch<{ id: string }>('/v1/push/subscriptions', {

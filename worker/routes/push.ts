@@ -2,9 +2,9 @@ import { ApiError } from '@shared';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { DbPushSubscription } from '../db';
-import type { Env, HonoEnv } from '../env';
+import type { HonoEnv } from '../env';
 import { getSql } from '../lib/db-context';
-import type { VapidKeys } from '../lib/webpush';
+import { readVapidKeys } from '../lib/vapid';
 
 export const push = new Hono<HonoEnv>();
 
@@ -24,13 +24,15 @@ const SubscribeSchema = z.object({
  */
 
 push.get('/public-key', (c) => {
-  const pub = c.env.VAPID_PUBLIC_KEY?.trim();
-  if (!pub) throw ApiError.internal('Push notifications are not configured (VAPID_PUBLIC_KEY)');
-  return c.json({ public_key: pub });
+  const vapid = readVapidKeys(c.env);
+  if (!vapid) throw ApiError.internal('Push notifications are not configured (VAPID_* secrets)');
+  return c.json({ public_key: vapid.publicKey });
 });
 
 push.post('/subscriptions', async (c) => {
-  requireVapidConfigured(c.env);
+  if (!readVapidKeys(c.env)) {
+    throw ApiError.internal('Push notifications are not configured (VAPID_* secrets)');
+  }
   const sql = getSql(c);
   const actorId = c.get('currentActorId');
   const body = SubscribeSchema.parse(await c.req.json());
@@ -70,15 +72,3 @@ push.delete('/subscriptions/:id', async (c) => {
   await sql`DELETE FROM push_subscriptions WHERE id = ${id} AND actor_id = ${actorId}`;
   return c.body(null, 204);
 });
-
-function requireVapidConfigured(env: Env): VapidKeys {
-  const pub = env.VAPID_PUBLIC_KEY?.trim();
-  const priv = env.VAPID_PRIVATE_KEY?.trim();
-  const subj = env.VAPID_SUBJECT?.trim();
-  if (!pub || !priv || !subj) {
-    throw ApiError.internal(
-      'Push notifications are not configured (set VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT)',
-    );
-  }
-  return { publicKey: pub, privateKey: priv, subject: subj };
-}
