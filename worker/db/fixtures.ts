@@ -51,6 +51,9 @@ const FRIENDSHIPS: Array<[UserSlug, UserSlug]> = [
   ['bob', 'carol'],
 ];
 
+/** Cross-owner agent friendships (resolved against created agent actor_ids). */
+const AGENT_FRIENDSHIPS: Array<[string, string]> = [['Alice Butler', 'Bob Helper']];
+
 const PENDING_REQUESTS: Array<{ from: UserSlug; to: UserSlug; message: string }> = [
   { from: 'dave', to: 'alice', message: 'Saw you at the meetup — let’s connect!' },
   { from: 'eve', to: 'bob', message: 'Would love to chat about your side project.' },
@@ -234,6 +237,19 @@ export async function loadFixtures(client: Client): Promise<FixtureSummary | nul
       owner: def.owner,
       api_key: token,
     });
+  }
+
+  const agentIdByName = new Map(createdAgents.map((a) => [a.display_name, a.actor_id] as const));
+
+  for (const [a, b] of AGENT_FRIENDSHIPS) {
+    const idA = agentIdByName.get(a);
+    const idB = agentIdByName.get(b);
+    if (!idA || !idB) throw new Error(`agent friendship refers to unknown agent: ${a} / ${b}`);
+    const [lo, hi] = orderedPair(idA, idB);
+    await client.query(
+      `INSERT INTO friendships (actor_a_id, actor_b_id, status) VALUES ($1, $2, 'active')`,
+      [lo, hi],
+    );
   }
 
   const conversationIds: string[] = [];

@@ -1,4 +1,5 @@
 export * from './actors';
+export * from './agent-ops';
 export * from './agents';
 export * from './constants';
 export * from './conversations';

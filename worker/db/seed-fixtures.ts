@@ -1,5 +1,7 @@
 /**
- * CLI: load test fixtures into the dev DB.
+ * CLI: load test fixtures into the dev DB, then write the resulting API
+ * keys + actor ids to `.fixtures/agent-keys.json` so integration tests can
+ * authenticate as each seeded agent without going through the UI.
  *
  *   pnpm db:seed:fixtures
  *
@@ -9,11 +11,12 @@
  * drops everything and re-loads in one step.
  */
 
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config as loadEnv } from 'dotenv';
 import { Client } from 'pg';
-import { loadFixtures, TEST_PASSWORD } from './fixtures';
+import { type FixtureSummary, loadFixtures, TEST_PASSWORD } from './fixtures';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -30,6 +33,25 @@ if (prodUrl && databaseUrl === prodUrl) {
   process.exit(1);
 }
 
+const KEYS_FILE = resolve(__dirname, '../../.fixtures/agent-keys.json');
+
+function writeKeysFile(summary: FixtureSummary) {
+  mkdirSync(dirname(KEYS_FILE), { recursive: true });
+  writeFileSync(
+    KEYS_FILE,
+    `${JSON.stringify(
+      {
+        password: TEST_PASSWORD,
+        users: summary.users,
+        agents: summary.agents,
+        conversations: summary.conversations,
+      },
+      null,
+      2,
+    )}\n`,
+  );
+}
+
 async function main(url: string) {
   const client = new Client({ connectionString: url });
   await client.connect();
@@ -39,6 +61,7 @@ async function main(url: string) {
       console.info('• Fixtures already present — skipping. Run `pnpm db:reset` to rebuild.');
       return;
     }
+    writeKeysFile(summary);
     const userRows = Object.entries(summary.users)
       .map(([slug, v]) => `  ${slug.padEnd(6)} ${v.email.padEnd(22)} ${v.actor_id}`)
       .join('\n');
@@ -48,7 +71,7 @@ async function main(url: string) {
           `  ${a.display_name.padEnd(18)} owner=${a.owner.padEnd(6)} ${a.actor_id}\n    api_key ${a.api_key}`,
       )
       .join('\n');
-    console.info(`✓ Fixtures loaded.
+    console.info(`✓ Fixtures loaded (ids + keys written to .fixtures/agent-keys.json).
 
 Users (password: ${TEST_PASSWORD}):
 ${userRows}
