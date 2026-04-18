@@ -20,22 +20,21 @@ import { qk } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 
 /**
- * Right-docked conversation info panel — WeChat desktop style. Holds the
- * participant mosaic (with +Add placeholder for future invite flow), plus
- * per-caller settings backed by the existing `/conversations/:id/my-settings`
- * endpoint: search history (future), mute, sticky (pinned), clear history.
- * Group owners also see a terminal "Dissolve group" row.
+ * Right-edge conversation info panel — WeChat desktop style. Absolute
+ * slide-over inside the chat column: closed → translated off-screen +
+ * `pointer-events-none` so clicks fall through to the message stream;
+ * open → animates in, never reflows the chat area (no width jump).
  *
- * Opens/closes as a real column (pushes the chat area left) so nothing
- * overlays the message stream — matches WeChat's "information column"
- * rather than a floating popover.
+ * Holds the participant mosaic (with +Add placeholder for the future
+ * invite flow) plus per-caller settings backed by
+ * `/conversations/:id/my-settings` (mute, pin, clear history). Group
+ * owners additionally see a terminal "Dissolve group" row.
  */
 
 interface Member {
   actor_id: string;
   display_name: string;
   avatar_url: string | null;
-  handle: string | null;
   role: 'owner' | 'admin' | 'member';
   left_at: string | null;
 }

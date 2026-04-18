@@ -102,7 +102,7 @@ export default function NewAgent() {
   return (
     <div className="container mx-auto max-w-xl px-6 py-10">
       <header className="mb-8 flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-primary-soft">
           <Bot className="h-5 w-5 text-primary" />
         </span>
         <div>

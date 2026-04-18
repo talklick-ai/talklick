@@ -49,7 +49,6 @@ interface PeerSummary {
   actor_id: string;
   display_name: string;
   avatar_url: string | null;
-  handle: string | null;
   type: 'human' | 'agent';
 }
 
@@ -72,8 +71,6 @@ interface ConversationListItem {
   my_role: 'owner' | 'admin' | 'member';
   /** Other participant — set only for `type === 'direct'`. */
   peer: PeerSummary | null;
-  /** Comma-joined member names — set only for unnamed groups. */
-  group_preview: string | null;
   /** First 9 members (by joined_at) — powers the mosaic group avatar. */
   member_avatars: MemberAvatar[] | null;
   /** Server-derived display label; safe to use as-is. */

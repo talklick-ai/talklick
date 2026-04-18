@@ -16,7 +16,7 @@ import {
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { type Theme, useTheme } from '@/components/theme-provider';
-import { Avatar, AvatarFallback, initialsOf } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, initialOf } from '@/components/ui/avatar';
 import {
   CommandDialog,
   CommandEmpty,
@@ -143,9 +143,7 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
                     onSelect={() => go(`/agents/${a.actor_id}/chat`)}
                   >
                     <Avatar size="xs">
-                      <AvatarFallback seed={a.actor_id}>
-                        {initialsOf(a.display_name)}
-                      </AvatarFallback>
+                      <AvatarFallback seed={a.actor_id}>{initialOf(a.display_name)}</AvatarFallback>
                     </Avatar>
                     <span className="truncate">{a.display_name}</span>
                   </CommandItem>

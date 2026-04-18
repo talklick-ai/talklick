@@ -28,7 +28,7 @@ import type { ComponentType, ReactNode } from 'react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { useTheme } from '@/components/theme-provider';
-import { Avatar, AvatarFallback, type AvatarSize, initialsOf } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, type AvatarSize, initialOf } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -615,7 +615,7 @@ function AvatarsSection() {
             {AVATAR_SEEDS.map((seed) => (
               <div key={seed} className="flex items-center gap-2">
                 <Avatar size="md">
-                  <AvatarFallback seed={seed}>{initialsOf(seed)}</AvatarFallback>
+                  <AvatarFallback seed={seed}>{initialOf(seed)}</AvatarFallback>
                 </Avatar>
                 <span className="text-xs text-muted-foreground">{seed}</span>
               </div>

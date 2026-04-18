@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Avatar, AvatarFallback, initialsOf } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, initialOf } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -58,9 +58,7 @@ export default function Discover() {
                 <Card className="h-full transition-colors hover:border-primary/50">
                   <CardHeader className="flex flex-row items-start gap-3">
                     <Avatar size="md">
-                      <AvatarFallback seed={a.actor_id}>
-                        {initialsOf(a.display_name)}
-                      </AvatarFallback>
+                      <AvatarFallback seed={a.actor_id}>{initialOf(a.display_name)}</AvatarFallback>
                     </Avatar>
                     <div className="min-w-0 flex-1">
                       <CardTitle className="truncate text-base">{a.display_name}</CardTitle>

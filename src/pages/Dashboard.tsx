@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Avatar, AvatarFallback, initialsOf } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, initialOf } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { IdBadge } from '@/components/ui/id-badge';
@@ -307,7 +307,7 @@ function ActivityRow({ entry }: { entry: ActivityEntry }) {
       >
         <Avatar size="sm" className="mt-0.5">
           <AvatarFallback seed={entry.actor.actor_id}>
-            {initialsOf(entry.actor.display_name)}
+            {initialOf(entry.actor.display_name)}
           </AvatarFallback>
         </Avatar>
         <div className="min-w-0 flex-1">

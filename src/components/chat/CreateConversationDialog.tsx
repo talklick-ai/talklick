@@ -4,7 +4,7 @@ import { Check, MessageSquare, Search, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Avatar, AvatarFallback, initialsOf } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, initialOf } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -254,7 +254,7 @@ function FriendPicker({
               )}
             >
               <Avatar size="sm">
-                <AvatarFallback seed={f.actor_id}>{initialsOf(f.display_name)}</AvatarFallback>
+                <AvatarFallback seed={f.actor_id}>{initialOf(f.display_name)}</AvatarFallback>
               </Avatar>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium">{f.display_name}</div>

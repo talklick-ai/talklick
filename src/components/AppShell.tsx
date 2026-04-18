@@ -34,7 +34,6 @@ import { PerspectiveBanner } from './PerspectiveBanner';
 
 export interface SidebarAgent {
   actor_id: string;
-  handle: string | null;
   display_name: string;
   avatar_url: string | null;
 }
@@ -46,18 +45,15 @@ export interface SidebarAgent {
  *   │ 64px │ main (flex-1)                 │
  *   └──────┴───────────────────────────────┘
  *
- * The rail is a real flex sibling of `<main>`, not an overlay. Hovering
- * it expands 64 → 240px and, crucially, compresses the main area by the
- * same amount — same physical model as the Apple-RAG reference, Linear,
- * Notion, etc. Keeping it in-flow avoids the absolute-positioning hack of
- * a "placeholder div" and lets the main's ResizableSplit math stay simple.
+ * The rail is a real flex sibling of `<main>`, not an overlay: hovering it
+ * grows 64 → 240px and compresses the main area by the same amount — same
+ * physical model as Linear / Notion / the Apple-RAG reference.
  *
- * Collapsed visuals are handled purely via `group-hover/rail` +
- * `group-has-[[data-state=open]]/rail:` variants — every row is centered
- * with no gap/padding when narrow, then springs to `justify-start gap-3`
- * with labels fading in. A Radix menu opened from the rail keeps it
- * expanded (the `data-state=open` check) so the pane doesn't snap shut
- * mid-interaction.
+ * The collapsed/expanded states share the **same layout** — icons are
+ * pinned on a single 32 px glyph column and never move. Only the trailing
+ * labels toggle visibility via the `WHEN_EXPANDED.*` helpers below. A
+ * Radix menu opened from the rail keeps it expanded through the
+ * `[data-state=open]` selector, so the pane doesn't snap shut mid-click.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
@@ -155,21 +151,22 @@ export function AppShell({ children }: { children: ReactNode }) {
 // ────────────────────────── Rail styling helpers ──────────────────────────
 
 /**
- * Layout principle for the rail: icons never move.
+ * Trailing-content visibility toggles — hidden when the rail is collapsed,
+ * revealed at the appropriate `display` value when it expands. The rail's
+ * `.group/rail` is set on the `<aside>`, and `[data-state=open]` catches
+ * the "a Radix menu is open from inside the rail" case so labels stay
+ * visible through menu interactions.
  *
- * Every row is a plain `flex items-center gap-3 px-2` — same shape whether
- * the rail is 64px or 240px. The icon sits at the leftmost flex slot and
- * never shifts horizontally. Only the trailing label toggles between
- * `hidden` (display:none so it doesn't claim flex space) and `inline`
- * when the rail expands. That's it — no `justify-*` flip, no padding
- * animation, no width morph. Exactly what the user asked for: controlling
- * visibility of existing elements instead of rebuilding the layout.
+ * Pick the variant that matches the element:
+ *   • `inline` — spans inside flex rows (labels).
+ *   • `block`  — divs / icons that should re-flow as blocks.
+ *   • `inlineFlex` — pill-shaped kbd / badge wrappers.
  */
-const ROW_LABEL = cn(
-  'hidden min-w-0 flex-1 truncate text-sm',
-  'group-hover/rail:inline',
-  'group-has-[[data-state=open]]/rail:inline',
-);
+const WHEN_EXPANDED = {
+  inline: 'hidden group-hover/rail:inline group-has-[[data-state=open]]/rail:inline',
+  block: 'hidden group-hover/rail:block group-has-[[data-state=open]]/rail:block',
+  inlineFlex: 'hidden group-hover/rail:inline-flex group-has-[[data-state=open]]/rail:inline-flex',
+} as const;
 
 /** Top brand block. Same h-14 as every other column header so borders line
  *  up across the three-column layout. The logo occupies the same 32 px
@@ -189,11 +186,7 @@ function LogoHeader() {
         <span className="text-sm font-bold tracking-tighter">T</span>
       </div>
       <span
-        className={cn(
-          'hidden text-base font-semibold leading-tight tracking-tight',
-          'group-hover/rail:inline',
-          'group-has-[[data-state=open]]/rail:inline',
-        )}
+        className={cn('text-base font-semibold leading-tight tracking-tight', WHEN_EXPANDED.inline)}
       >
         Talklick
       </span>
@@ -238,7 +231,7 @@ function RailItem({
       <span className="flex h-5 w-8 shrink-0 items-center justify-center">
         <Icon className={cn('h-5 w-5', active ? 'text-primary' : '')} />
       </span>
-      <span className={ROW_LABEL}>{label}</span>
+      <span className={cn('min-w-0 flex-1 truncate text-sm', WHEN_EXPANDED.inline)}>{label}</span>
     </Link>
   );
 }
@@ -265,7 +258,9 @@ function RailAgentItem({ agent, active }: { agent: SidebarAgent; active: boolean
         {agent.avatar_url && <AvatarImage src={agent.avatar_url} alt={agent.display_name} />}
         <AvatarFallback seed={agent.actor_id}>{initialOf(agent.display_name)}</AvatarFallback>
       </Avatar>
-      <span className={ROW_LABEL}>{agent.display_name}</span>
+      <span className={cn('min-w-0 flex-1 truncate text-sm', WHEN_EXPANDED.inline)}>
+        {agent.display_name}
+      </span>
     </Link>
   );
 }
@@ -303,23 +298,16 @@ function CommandPill() {
         'hover:border-foreground/15 hover:text-foreground',
       )}
     >
-      <span className="flex h-4 w-8 shrink-0 items-center justify-center">
+      <span className="flex h-5 w-8 shrink-0 items-center justify-center">
         <Search className="h-3.5 w-3.5" />
       </span>
-      <span
-        className={cn(
-          'hidden flex-1 text-left',
-          'group-hover/rail:inline',
-          'group-has-[[data-state=open]]/rail:inline',
-        )}
-      >
+      <span className={cn('min-w-0 flex-1 truncate text-left', WHEN_EXPANDED.inline)}>
         {t('palette.trigger')}
       </span>
       <kbd
         className={cn(
-          'tabular hidden h-4 shrink-0 items-center rounded border bg-card px-1 text-[10px] font-medium text-muted-foreground/80',
-          'group-hover/rail:inline-flex',
-          'group-has-[[data-state=open]]/rail:inline-flex',
+          'tabular h-4 shrink-0 items-center rounded border bg-card px-1 text-[10px] font-medium text-muted-foreground/80',
+          WHEN_EXPANDED.inlineFlex,
         )}
       >
         {isMac ? '⌘K' : 'Ctrl K'}
@@ -367,24 +355,14 @@ function ProfileFooter({ me }: { me: MeResponse | undefined }) {
                 {initialOf(me?.display_name ?? meHandle)}
               </AvatarFallback>
             </Avatar>
-            <div
-              className={cn(
-                'hidden min-w-0 flex-1 overflow-hidden',
-                'group-hover/rail:block',
-                'group-has-[[data-state=open]]/rail:block',
-              )}
-            >
+            <div className={cn('min-w-0 flex-1 overflow-hidden', WHEN_EXPANDED.block)}>
               <div className="truncate text-sm font-medium leading-tight">
                 {me?.display_name ?? '…'}
               </div>
               <div className="truncate text-xs text-muted-foreground">{meHandle}</div>
             </div>
             <ChevronUp
-              className={cn(
-                'hidden h-3.5 w-3.5 shrink-0 text-muted-foreground',
-                'group-hover/rail:block',
-                'group-has-[[data-state=open]]/rail:block',
-              )}
+              className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground', WHEN_EXPANDED.block)}
               aria-hidden
             />
           </button>

@@ -37,11 +37,12 @@
     --input: 240 6% 90%;
     --ring: 252 86% 60%;
 
-    /* Geometry */
+    /* Geometry — `-xl` intentionally kept below half of a 40 px box so
+       `rounded-xl` never turns a nav-sized element into a circle. */
     --radius-sm: 0.375rem;
     --radius: 0.625rem;
     --radius-lg: 0.875rem;
-    --radius-xl: 1.25rem;
+    --radius-xl: 1rem;
 
     /* Elevation */
     --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.04);
@@ -156,7 +157,6 @@
   --color-ring: hsl(var(--ring));
 
   --radius-sm: var(--radius-sm);
-  --radius-DEFAULT: var(--radius);
   --radius-md: var(--radius);
   --radius-lg: var(--radius-lg);
   --radius-xl: var(--radius-xl);

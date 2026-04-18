@@ -88,7 +88,7 @@ export default function Contacts() {
                   <ActorCard actorId={r.from_actor.actor_id}>
                     <button
                       type="button"
-                      className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="rounded-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       aria-label={r.from_actor.display_name}
                     >
                       <Avatar size="md">

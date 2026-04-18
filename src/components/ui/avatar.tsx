@@ -54,15 +54,20 @@ export const AvatarImage = forwardRef<
 ));
 AvatarImage.displayName = 'AvatarImage';
 
-/** 32-bit FNV-1a hash — distributes short ids like `usr_…` / `agt_…` across
- *  360° much more uniformly than plain char-code sum, which tends to cluster. */
-function hash32(seed: string): number {
+/**
+ * Deterministic 0–359 hue seeded on `seed`. 32-bit FNV-1a distributes
+ * short ids (`usr_…` / `agt_…`) across the colour wheel far more evenly
+ * than a plain char-code sum, which tends to cluster. Exposed so anywhere
+ * that paints an actor-coloured surface (cover strips, initials, etc.)
+ * can share the exact same hue without duplicating the hash.
+ */
+export function hueFor(seed: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < seed.length; i++) {
     h ^= seed.charCodeAt(i);
     h = Math.imul(h, 0x01000193);
   }
-  return h >>> 0;
+  return (h >>> 0) % 360;
 }
 
 /**
@@ -71,8 +76,7 @@ function hash32(seed: string): number {
  * plus tuned saturation/lightness targeted at dark-mode-friendly pastels.
  */
 export function gradientFor(seed: string): string {
-  const h = hash32(seed);
-  const hueA = h % 360;
+  const hueA = hueFor(seed);
   const hueB = (hueA + 42) % 360;
   // Top-left highlight at 30%/30% gives a subtle "glossy" orb feel without
   // WebGL. Colors chosen so every hue lands in the same perceptual lightness
@@ -115,12 +119,3 @@ export const AvatarFallback = forwardRef<
   );
 });
 AvatarFallback.displayName = 'AvatarFallback';
-
-/**
- * Legacy multi-character initials helper. Prefer `initialOf()` for new code
- * (Telegram-style single grapheme); this form is kept for places that want
- * a 2-char badge (id-badge and similar).
- */
-export function initialsOf(input: string): string {
-  return initialOf(input);
-}

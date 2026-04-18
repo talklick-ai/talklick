@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Eye, MessageSquare, Settings2, X } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Avatar, AvatarFallback, AvatarImage, initialsOf } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage, initialOf } from '@/components/ui/avatar';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 import type { SidebarAgent } from './AppShell';
@@ -53,7 +53,7 @@ export function PerspectiveBanner({ agent }: { agent: SidebarAgent }) {
           {agent.avatar_url ? (
             <AvatarImage src={agent.avatar_url} alt={agent.display_name} />
           ) : null}
-          <AvatarFallback seed={agent.actor_id}>{initialsOf(agent.display_name)}</AvatarFallback>
+          <AvatarFallback seed={agent.actor_id}>{initialOf(agent.display_name)}</AvatarFallback>
         </Avatar>
         <span className="truncate font-medium text-amber-900 dark:text-amber-100">
           {t('perspective.viewingAs', { name: agent.display_name })}

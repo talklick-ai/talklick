@@ -15,34 +15,25 @@ import { EventRenderer } from './EventRenderer';
 import { MessageBubble } from './MessageBubble';
 import { PendingMessageBubble } from './PendingMessageBubble';
 
+/** Shape the view actually consumes — server may return more; we only
+ *  declare what we read. Keeps the local contract minimal and lets
+ *  TypeScript catch drift at the real call sites. */
 interface MemberDetail {
   actor_id: string;
-  handle: string | null;
   display_name: string;
   avatar_url: string | null;
-  type: 'human' | 'agent';
   role: 'owner' | 'admin' | 'member';
-  joined_at: string;
   left_at: string | null;
-  group_nickname: string | null;
 }
 
 interface ConversationDetail {
   id: string;
   type: 'direct' | 'group';
-  group_name: string | null;
-  group_avatar_url: string | null;
   title: string;
-  peer: { actor_id: string; display_name: string; avatar_url: string | null } | null;
-  group_preview: string | null;
   members: MemberDetail[];
   my_settings: {
     muted_until: string | null;
     pinned: boolean;
-    hidden_from_list: boolean;
-    remark: string | null;
-    group_nickname: string | null;
-    last_read_event_id: number | null;
   };
 }
 

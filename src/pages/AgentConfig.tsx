@@ -18,7 +18,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
-import { Avatar, AvatarFallback, initialsOf } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, initialOf } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { CopyButton } from '@/components/ui/copy-button';
@@ -143,7 +143,7 @@ export default function AgentConfig() {
       <header className="border-b bg-muted/10 px-6 py-4">
         <div className="flex items-center gap-3">
           <Avatar size="md">
-            <AvatarFallback seed={data.actor_id}>{initialsOf(data.display_name)}</AvatarFallback>
+            <AvatarFallback seed={data.actor_id}>{initialOf(data.display_name)}</AvatarFallback>
           </Avatar>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-xl font-semibold">{data.display_name}</h1>

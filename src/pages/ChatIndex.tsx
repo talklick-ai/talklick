@@ -10,11 +10,7 @@ export default function ChatIndex() {
       minWidth={260}
       maxWidth={520}
       left={<ConversationListPane />}
-      right={
-        <div className="flex min-w-0 flex-1">
-          <ChatEmptyState />
-        </div>
-      }
+      right={<ChatEmptyState />}
     />
   );
 }

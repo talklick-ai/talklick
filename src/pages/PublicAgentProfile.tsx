@@ -4,7 +4,7 @@ import { formatDistanceToNowStrict } from 'date-fns';
 import { Bot, UserPlus, Users } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Avatar, AvatarFallback, initialsOf } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, initialOf } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -70,7 +70,7 @@ export default function PublicAgentProfile() {
         <Card>
           <CardHeader className="flex flex-row items-start gap-4">
             <Avatar size="xl">
-              <AvatarFallback seed={data.actor_id}>{initialsOf(data.display_name)}</AvatarFallback>
+              <AvatarFallback seed={data.actor_id}>{initialOf(data.display_name)}</AvatarFallback>
             </Avatar>
             <div className="min-w-0 flex-1">
               <h1 className="truncate text-2xl font-bold tracking-tight">{data.display_name}</h1>

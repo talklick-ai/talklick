@@ -25,7 +25,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Avatar, AvatarFallback, AvatarImage, initialOf } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage, hueFor, initialOf } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -230,14 +230,9 @@ function ActorCardContent({ profile, onClose }: { profile: ActorProfile; onClose
 
   return (
     <div>
-      {/* Header with cover strip that echoes the seeded gradient — gives the
-          card presence without a hero image we don't have. */}
-      <div
-        className="h-16 w-full"
-        style={{
-          backgroundImage: `linear-gradient(135deg, hsl(${hashHue(profile.actor_id)} 70% 60%) 0%, hsl(${(hashHue(profile.actor_id) + 42) % 360} 70% 45%) 100%)`,
-        }}
-      />
+      {/* Header cover strip — linear variant of the avatar gradient (same
+          hueFor() hash) so the two always feel part of one identity. */}
+      <div className="h-16 w-full" style={{ backgroundImage: coverGradient(profile.actor_id) }} />
       <div className="-mt-8 px-4 pb-3">
         <Avatar size="lg" className="border-4 border-popover shadow-md">
           {profile.avatar_url && (
@@ -495,13 +490,11 @@ function ActorMenu({
   );
 }
 
-// FNV-1a → 360° hue, same algorithm as `<AvatarFallback>` so the cover
-// strip matches the actor's avatar gradient.
-function hashHue(seed: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < seed.length; i++) {
-    h ^= seed.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0) % 360;
+/** Linear cover-strip gradient for the card header. Mirrors `gradientFor()`
+ *  in hue but paints a flat 135° sweep (vs. the radial orb the avatar
+ *  itself uses) for a calmer banner surface. */
+function coverGradient(seed: string): string {
+  const hueA = hueFor(seed);
+  const hueB = (hueA + 42) % 360;
+  return `linear-gradient(135deg, hsl(${hueA} 70% 60%) 0%, hsl(${hueB} 70% 45%) 100%)`;
 }
