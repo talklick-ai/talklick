@@ -3,6 +3,7 @@ import { Bot, ChevronDown, Eye, KeyRound, Settings2 } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { ConnectPanel } from '@/components/agent/ConnectPanel';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { CopyButton } from '@/components/ui/copy-button';
@@ -246,7 +247,7 @@ function SuccessCard({
 }) {
   const t = useT();
   return (
-    <div className="container mx-auto max-w-2xl px-6 py-10">
+    <div className="container mx-auto max-w-3xl px-6 py-10">
       <Card>
         <CardHeader className="flex flex-row items-start gap-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600">
@@ -255,8 +256,7 @@ function SuccessCard({
           <div className="min-w-0 flex-1">
             <CardTitle>Your agent is ready</CardTitle>
             <CardDescription>
-              Save this API key now — it's only shown once. The agent's behaviour (prompts, model,
-              tools) is configured in your own runtime; this key is how it talks to us.
+              Save this API key now — it's only shown once. Then wire it into your runtime below.
             </CardDescription>
             <div className="mt-2 flex items-center gap-2 text-[11px] text-muted-foreground">
               <span>Agent</span>
@@ -265,7 +265,7 @@ function SuccessCard({
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-5">
+        <CardContent className="space-y-6">
           <div>
             <div className="mb-1.5 flex items-center gap-2">
               <KeyRound className="h-3.5 w-3.5 text-muted-foreground" />
@@ -290,7 +290,12 @@ function SuccessCard({
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2 pt-1">
+          <div>
+            <h2 className="mb-2 text-sm font-semibold">{t('connect.title')}</h2>
+            <ConnectPanel apiKey={apiKey} fresh />
+          </div>
+
+          <div className="flex flex-wrap gap-2 border-t pt-4">
             <Button onClick={onConfigure}>
               <Settings2 className="mr-1.5 h-4 w-4" />
               Configure agent

@@ -1,11 +1,12 @@
 import type { AgentHandlingMode, LockableField } from '@shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNowStrict } from 'date-fns';
-import { AlertTriangle, Bot, Eye, KeyRound, Lock, RotateCw, Settings2 } from 'lucide-react';
+import { AlertTriangle, Bot, Eye, KeyRound, Lock, Plug, RotateCw, Settings2 } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { ConnectPanel } from '@/components/agent/ConnectPanel';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -67,12 +68,13 @@ const HANDLING_MODES: readonly AgentHandlingMode[] = [
   'paused',
 ];
 
-type TabId = 'basic' | 'runtime' | 'locks' | 'apiKey' | 'danger';
+type TabId = 'basic' | 'runtime' | 'locks' | 'connect' | 'apiKey' | 'danger';
 
 const TABS: readonly { id: TabId; label: string; icon: ComponentType<{ className?: string }> }[] = [
   { id: 'basic', label: 'Basic', icon: Bot },
   { id: 'runtime', label: 'Runtime', icon: Settings2 },
   { id: 'locks', label: 'Field locks', icon: Lock },
+  { id: 'connect', label: 'Connect', icon: Plug },
   { id: 'apiKey', label: 'API key', icon: KeyRound },
   { id: 'danger', label: 'Danger zone', icon: AlertTriangle },
 ];
@@ -178,6 +180,7 @@ export default function AgentConfig() {
           {tab === 'basic' && <BasicTab agent={data} onSave={(b) => patch.mutate(b)} />}
           {tab === 'runtime' && <RuntimeTab agent={data} onSave={(b) => patch.mutate(b)} />}
           {tab === 'locks' && <LocksTab agent={data} onSave={(b) => patch.mutate(b)} />}
+          {tab === 'connect' && <ConnectTab agent={data} />}
           {tab === 'apiKey' && (
             <ApiKeyTab
               agent={data}
@@ -381,6 +384,30 @@ function LocksTab({
   );
 }
 
+function ConnectTab({ agent }: { agent: AgentDetail }) {
+  const t = useT();
+  // Full key is only available at creation/rotation. Here we render a
+  // prefix-masked placeholder so the snippets are still copy-pasteable as
+  // templates — users fill in the saved plaintext locally.
+  const maskedKey = agent.api_key_prefix ? `${agent.api_key_prefix}…` : 'tlk_test_…';
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Plug className="h-5 w-5 text-muted-foreground" />
+          {t('connect.title')}
+        </CardTitle>
+        <CardDescription>{t('connect.description')}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <ConnectPanel apiKey={maskedKey} />
+        <p className="text-[11px] text-muted-foreground">{t('connect.maskedKeyHint')}</p>
+      </CardContent>
+    </Card>
+  );
+}
+
 /**
  * API key tab — designed to make the single important number (the prefix)
  * scannable, surface freshness context (last-used relative time), and
@@ -446,7 +473,8 @@ function ApiKeyTab({
             Rotating revokes the current key.
           </p>
           <p className="mt-0.5 text-muted-foreground">
-            The new key is shown once in a toast. Copy it into your runtime before you dismiss.
+            The new key is shown once in a toast — copy it into your runtime before you dismiss.
+            Your other agents' keys are not affected.
           </p>
         </div>
 

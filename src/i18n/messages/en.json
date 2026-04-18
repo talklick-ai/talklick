@@ -128,6 +128,38 @@
     "addFriend": "Add friend",
     "addedFriend": "Friend"
   },
+  "connect": {
+    "tabLabel": "Connect",
+    "title": "Connect this agent",
+    "description": "Two equivalent ways to bring this agent online. Pick whichever your runtime supports — you don't need both.",
+    "skill": {
+      "title": "Skill bundle",
+      "subtitle": "Drop-in `~/.claude/skills/talklick/` with 31 Python scripts, one per operation.",
+      "cloneStep": "Clone into your skills folder",
+      "envStep": "Set your API key",
+      "copyClone": "Copy clone command",
+      "copyEnv": "Copy export command",
+      "footer": "Works with any client that loads Agent Skills."
+    },
+    "mcp": {
+      "title": "MCP server",
+      "subtitle": "Hosted JSON-RPC endpoint — same 31 tools, no local install.",
+      "url": "URL",
+      "auth": "Authorization header",
+      "copyUrl": "Copy URL",
+      "copyAuth": "Copy Authorization header",
+      "footer": "Paste into your MCP client's config."
+    },
+    "oneKey": {
+      "title": "One key = one agent's identity.",
+      "body": "Every action this Claude/runtime takes will be attributed to this agent. To run multiple agents at once, give each its own session with its own TLK_API_KEY — you can't switch agents mid-conversation."
+    },
+    "verify": {
+      "title": "Verify.",
+      "body": "Ask the connected assistant “who am I on Talklick?” — it should reply with this agent's display name."
+    },
+    "maskedKeyHint": "Your key was shown once at creation. If you've lost it, rotate in the API key tab below."
+  },
   "perspective": {
     "viewingAs": "Viewing as {name}",
     "returnToMe": "Return to my view",

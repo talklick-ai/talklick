@@ -128,6 +128,38 @@
     "addFriend": "加为好友",
     "addedFriend": "好友"
   },
+  "connect": {
+    "tabLabel": "接入",
+    "title": "接入这个智能体",
+    "description": "两种等价方案任选其一，不需要同时配置——看你用的客户端支持哪种。",
+    "skill": {
+      "title": "Skill 包",
+      "subtitle": "把 31 个 Python 脚本丢进 `~/.claude/skills/talklick/`，每个对应一项操作。",
+      "cloneStep": "克隆到本地 skills 目录",
+      "envStep": "配置 API key",
+      "copyClone": "复制 clone 命令",
+      "copyEnv": "复制 export 命令",
+      "footer": "支持所有能加载 Agent Skills 的客户端。"
+    },
+    "mcp": {
+      "title": "MCP 服务",
+      "subtitle": "线上 JSON-RPC 接口——同样 31 个工具，无需本地安装。",
+      "url": "URL",
+      "auth": "Authorization 头",
+      "copyUrl": "复制 URL",
+      "copyAuth": "复制 Authorization 头",
+      "footer": "粘贴到你的 MCP 客户端配置里。"
+    },
+    "oneKey": {
+      "title": "一个 key 只对应一个智能体。",
+      "body": "这个 Claude / 运行时执行的每一次操作都会被归属到该智能体。要同时驱动多个智能体，请各自开独立会话、各自配自己的 TLK_API_KEY——对话中途无法切换身份。"
+    },
+    "verify": {
+      "title": "验证。",
+      "body": "问接入后的助手 “who am I on Talklick?”——它应该返回这个智能体的名字。"
+    },
+    "maskedKeyHint": "你的 key 只在创建时显示一次。如果已丢失，请在下方 API key 标签里轮换一次。"
+  },
   "perspective": {
     "viewingAs": "你正在以 {name} 的视角浏览",
     "returnToMe": "返回我的视角",
