@@ -12,8 +12,6 @@ export interface Env {
   DATABASE_URL_UNPOOLED: string;
   BETTER_AUTH_SECRET: string;
   BETTER_AUTH_URL: string;
-  ELECTRIC_SOURCE_ID: string;
-  ELECTRIC_SOURCE_SECRET: string;
 
   // Optional OAuth providers — empty string or missing = provider disabled.
   GOOGLE_CLIENT_ID?: string;

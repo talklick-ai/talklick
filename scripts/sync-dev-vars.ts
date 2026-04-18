@@ -22,9 +22,7 @@ const REQUIRED = [
 
 // Per-feature secrets. Each feature either degrades gracefully (push,
 // uploads refuse with a clean 500) or is entirely off (OAuth button
-// hidden) when its variables are empty. ELECTRIC_* are forwarded when
-// present so the .dev.vars stays in sync with .env.local, but no code
-// currently reads them.
+// hidden) when its variables are empty.
 const OPTIONAL = [
   'GOOGLE_CLIENT_ID',
   'GOOGLE_CLIENT_SECRET',
@@ -34,9 +32,6 @@ const OPTIONAL = [
   'VAPID_PUBLIC_KEY',
   'VAPID_PRIVATE_KEY',
   'VAPID_SUBJECT',
-  'ELECTRIC_SOURCE_ID',
-  'ELECTRIC_SOURCE_SECRET',
-  'ELECTRIC_BASE_URL',
 ] as const;
 
 const env = Object.fromEntries(
@@ -57,5 +52,10 @@ if (missing.length) {
 }
 
 const keys = [...REQUIRED, ...OPTIONAL.filter((k) => env[k])];
-writeFileSync(DEV_VARS, `${keys.map((k) => `${k}=${env[k]}`).join('\n')}\n`);
-console.info(`[sync-dev-vars] Wrote ${keys.length} vars → .dev.vars`);
+// `wrangler.toml`'s top-level [vars] pins ENVIRONMENT=production because the
+// Cloudflare Git integration ships that config directly to prod. Local dev
+// must look like dev — `.dev.vars` overrides [vars] in Miniflare, so we
+// inject `ENVIRONMENT=development` here unconditionally.
+const lines = [`ENVIRONMENT=development`, ...keys.map((k) => `${k}=${env[k]}`)];
+writeFileSync(DEV_VARS, `${lines.join('\n')}\n`);
+console.info(`[sync-dev-vars] Wrote ${lines.length} vars → .dev.vars`);

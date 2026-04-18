@@ -79,8 +79,6 @@ export function testEnv(): Env {
     DATABASE_URL_UNPOOLED: process.env.DATABASE_URL_UNPOOLED ?? dbUrl,
     BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET ?? 'test-secret',
     BETTER_AUTH_URL: process.env.BETTER_AUTH_URL ?? 'http://localhost:5173',
-    ELECTRIC_SOURCE_ID: '',
-    ELECTRIC_SOURCE_SECRET: '',
     ASSETS: { fetch: async () => new Response(null, { status: 404 }) } as unknown as Fetcher,
     SESSION_CACHE: makeKV(),
     UPLOADS: {

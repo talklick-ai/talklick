@@ -14,7 +14,6 @@
     "dev": "vite",
     "build": "vite build",
     "deploy": "pnpm build && wrangler deploy",
-    "deploy:prod": "pnpm build && wrangler deploy --env production",
     "test": "vitest run",
     "lint": "biome check --write .",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p worker/tsconfig.json && tsc --noEmit -p e2e/tsconfig.json",

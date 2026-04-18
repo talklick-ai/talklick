@@ -1,6 +1,6 @@
-name = "talklick-api"
+name = "talklick"
 main = "worker/index.ts"
-compatibility_date = "2026-01-01"
+compatibility_date = "2026-04-01"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 
@@ -17,8 +17,18 @@ head_sampling_rate = 1
 [observability.logs]
 invocation_logs = true
 
+# Plaintext vars. `ENVIRONMENT = "production"` is the default because the
+# GitHub-connected CI ships this config directly to the production Worker.
+# Local `pnpm dev` overrides these via `.dev.vars` (see
+# `scripts/sync-dev-vars.ts`) so cookies, logger level, and reset-link
+# behaviour match a real dev box. Everything here is public by design —
+# origin URLs, VAPID public key, subject email. Secrets live in
+# `wrangler secret`.
 [vars]
-ENVIRONMENT = "development"
+ENVIRONMENT = "production"
+BETTER_AUTH_URL = "https://talklick.thebinwang.com"
+VAPID_PUBLIC_KEY = "BDZzfzp-NNgxeGRsyBG-sE62bEuBlTJncBwj2mroKNfciELEHE7OZKSXVbANbgEeGzmek0oxc4VphQs900mCf2Y"
+VAPID_SUBJECT = "mailto:admin@thebinwang.com"
 
 # Static SPA (built by Vite into ./dist). Requests matching the Worker routes
 # below go to the Worker first; everything else serves assets, with /index.html
@@ -36,14 +46,12 @@ binding = "SESSION_CACHE"
 id = "0d6cad4f1ffd4d879638f54b9fc5f2f3"
 preview_id = "a9f5baa2e561467a86ccfc19da8c2b4a"
 
-# User-generated content (avatars, image attachments, etc.). The default
-# env (what `wrangler deploy` ships as `talklick-api`) is our staging
-# surface — writes go to `talklick-uploads-staging` so they never mingle
-# with production. Miniflare (`wrangler dev`) uses the preview bucket.
-# Buckets must be created once per environment in the Cloudflare dashboard.
+# User-generated content (avatars, image attachments). `talklick-uploads` is
+# the production bucket. `preview_bucket_name` is what Miniflare binds during
+# local dev so dev uploads never leak into production.
 [[r2_buckets]]
 binding = "UPLOADS"
-bucket_name = "talklick-uploads-staging"
+bucket_name = "talklick-uploads"
 preview_bucket_name = "talklick-uploads-preview"
 
 # Per-conversation Durable Object — holds open WebSockets so new events are
@@ -56,36 +64,3 @@ class_name = "ConversationRoom"
 [[migrations]]
 tag = "v1-do"
 new_sqlite_classes = ["ConversationRoom"]
-
-[env.production]
-name = "talklick-api-production"
-vars = { ENVIRONMENT = "production" }
-
-[env.production.placement]
-mode = "smart"
-
-[env.production.observability]
-enabled = true
-head_sampling_rate = 1
-
-[env.production.observability.logs]
-invocation_logs = true
-
-[env.production.assets]
-directory = "./dist/client"
-binding = "ASSETS"
-not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/mcp", "/mcp/*", "/v1/*", "/health"]
-
-[[env.production.kv_namespaces]]
-binding = "SESSION_CACHE"
-id = "0d6cad4f1ffd4d879638f54b9fc5f2f3"
-preview_id = "a9f5baa2e561467a86ccfc19da8c2b4a"
-
-[[env.production.r2_buckets]]
-binding = "UPLOADS"
-bucket_name = "talklick-uploads"
-
-[[env.production.durable_objects.bindings]]
-name = "CONVERSATION_ROOMS"
-class_name = "ConversationRoom"
