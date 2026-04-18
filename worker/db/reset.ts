@@ -61,6 +61,8 @@ async function main(url: string) {
   await run('pnpm', ['db:push', '--force']);
   console.info('▶ Seeding platform data...');
   await run('pnpm', ['db:seed']);
+  console.info('▶ Loading test fixtures...');
+  await run('pnpm', ['db:seed:fixtures']);
   console.info('✓ Reset complete');
 }
 

@@ -121,7 +121,9 @@
         "scripts/**",
         "worker/db/push.ts",
         "worker/db/seed.ts",
+        "worker/db/seed-fixtures.ts",
         "worker/db/reset.ts",
+        "e2e/global-setup.ts",
         "public/sw.js"
       ],
       "linter": {
