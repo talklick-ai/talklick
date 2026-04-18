@@ -1,4 +1,4 @@
-import { SetReactionInputSchema } from '@shared';
+import { ApiError, SetReactionInputSchema } from '@shared';
 import { Hono } from 'hono';
 import type { DbEventReaction } from '../db';
 import type { HonoEnv } from '../env';
@@ -53,6 +53,16 @@ actorReactions.post('/:id/reactions', async (c) => {
   const reactorId = c.get('currentActorId');
   const targetId = c.req.param('id');
   const input = SetReactionInputSchema.parse(await c.req.json());
+
+  // Can't react to a retired account — the row would stick around with
+  // no UI surface ever rendering it. DELETE stays unguarded so an old
+  // reaction can still be cleaned up by its owner after the target dies.
+  const target = await sql<{ deleted_at: string | null }[]>`
+    SELECT deleted_at FROM actors WHERE id = ${targetId} LIMIT 1`;
+  if (!target[0]) throw ApiError.notFound('actor');
+  if (target[0].deleted_at) {
+    throw ApiError.gone('ACTOR_DELETED', 'This account has been deleted');
+  }
 
   await sql`INSERT INTO actor_reactions (actor_id, reactor_id, type)
     VALUES (${targetId}, ${reactorId}, ${input.type})

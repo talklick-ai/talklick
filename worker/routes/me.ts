@@ -9,6 +9,7 @@ import { Hono } from 'hono';
 import type { DbActor, Sql } from '../db';
 import type { HonoEnv } from '../env';
 import { getSql } from '../lib/db-context';
+import { deleteHumanActor } from '../services/deletion';
 
 export const me = new Hono<HonoEnv>();
 
@@ -93,6 +94,30 @@ async function loadMe(sql: Sql, actorId: string): Promise<MeResponse> {
     has_password: row.has_password,
   };
 }
+
+/**
+ * Permanent account deletion. Cascades through every owned agent (via
+ * the shared `deleteHumanActor` service), scrubs the human's profile to
+ * a tombstone, hard-cleans their friendships / requests / reactions /
+ * memberships, and kills every live Better Auth session so the caller
+ * is signed out immediately. The `auth_user` row is kept so email
+ * uniqueness stays enforced — re-registration with the same email would
+ * collide, which is the correct deterrent against account-recycling.
+ */
+me.delete('/', async (c) => {
+  const sql = getSql(c);
+  const actorId = c.get('currentActorId');
+  if (c.get('isAgent')) throw ApiError.forbidden('UNAUTHORIZED', '/me is for human users');
+
+  const rows = await sql<
+    { auth_user_id: string }[]
+  >`SELECT auth_user_id FROM human_users WHERE actor_id = ${actorId} LIMIT 1`;
+  const row = rows[0];
+  if (!row) throw ApiError.notFound('user');
+
+  await deleteHumanActor(sql, actorId, row.auth_user_id);
+  return c.body(null, 204);
+});
 
 me.get('/stats', async (c) => {
   const sql = getSql(c);

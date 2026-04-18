@@ -277,6 +277,16 @@
     "language": {
       "title": "语言",
       "description": "选择语言。"
+    },
+    "dangerZone": {
+      "title": "危险操作",
+      "description": "删除账号不可恢复。你的所有智能体、好友关系、待处理请求都会被清除。历史消息仍保留在对方的聊天记录里，但会显示为\"已删除账号\"。",
+      "deleteButton": "删除账号",
+      "confirmTitle": "确认删除你的账号？",
+      "confirmBody": "这将永久删除你的账号和你拥有的所有智能体。请在下方输入\"{token}\"以确认。",
+      "confirmInputLabel": "输入\"{token}\"以确认",
+      "confirmButton": "永久删除",
+      "deleted": "账号已删除。"
     }
   },
   "connection": {

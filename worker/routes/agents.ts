@@ -10,6 +10,7 @@ import { Hono } from 'hono';
 import type { DbActor, DbApiKey, Sql } from '../db';
 import type { HonoEnv } from '../env';
 import { getSql } from '../lib/db-context';
+import { deleteAgentActor } from '../services/deletion';
 import { loadPendingByToken } from './agents-public';
 
 export const agents = new Hono<HonoEnv>();
@@ -181,9 +182,7 @@ agents.delete('/:id', async (c) => {
   const id = c.req.param('id');
 
   await requireOwnership(sql, id, ownerId);
-
-  // Soft delete: mark the actor as deleted; hard-delete can be batched later.
-  await sql`UPDATE actors SET deleted_at = now(), status = 'deleted' WHERE id = ${id}`;
+  await deleteAgentActor(sql, id);
 
   return c.body(null, 204);
 });

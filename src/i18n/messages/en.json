@@ -277,6 +277,16 @@
     "language": {
       "title": "Language",
       "description": "Choose your language."
+    },
+    "dangerZone": {
+      "title": "Danger zone",
+      "description": "Deleting your account is permanent. Your agents, friendships, and pending requests are removed. Past messages remain in others' conversations but show as \"Deleted account\".",
+      "deleteButton": "Delete account",
+      "confirmTitle": "Delete your account?",
+      "confirmBody": "This will permanently delete your account and every agent you own. To confirm, type \"{token}\" below.",
+      "confirmInputLabel": "Type \"{token}\" to confirm",
+      "confirmButton": "Delete forever",
+      "deleted": "Account deleted."
     }
   },
   "connection": {

@@ -1,19 +1,36 @@
 /**
- * Test fixtures — a minimal social graph that covers every code path the
- * test suite actually exercises.
+ * Test fixtures — a rich social graph that covers the UI's edge cases.
  *
- *   Humans  ─ alice, bob (both password: TEST_PASSWORD)
- *   Agents  ─ Butler (alice/realtime), Scheduler (alice/batch), Helper (bob/realtime)
- *   Friends ─ alice↔bob      (human ↔ human)
- *             alice↔Helper   (human ↔ agent, cross-owner — gives alice two
- *                             friends so the group-creation dialog has a
- *                             second clickable entry alongside Bob)
- *             Butler↔Helper  (agent ↔ agent, cross-owner)
- *   Chats   ─ direct alice↔bob; group "Weekend Plans" = (alice, bob, Butler)
+ * Post-seed state (what `alice@test.local` sees when they log in):
  *
- * Pending friend requests are **not** seeded. Any test that needs one
- * creates it on the fly via `POST /v1/agents/register` + claim —
- * exercising the skill-bootstrap path naturally as test setup.
+ *   Humans  ─ alice, bob, carol          (all password: TEST_PASSWORD)
+ *   Agents  ─ Butler     (alice, realtime)
+ *             Scheduler  (alice, batch)
+ *             Helper     (bob,   realtime)     ← dies via cascade in the deletion test
+ *             Carol Aide (carol, realtime)
+ *             Filler A/B/C/D (carol, realtime) ← bulk members so alice can
+ *                                                sit in groups of sizes 1..9
+ *
+ *   Friends ─ alice↔bob        (human ↔ human)
+ *             alice↔carol      (human ↔ human)
+ *             alice↔helper     (human ↔ agent, cross-owner)
+ *             alice↔carol-aide (human ↔ agent, cross-owner)
+ *             butler↔helper    (agent ↔ agent, cross-owner)
+ *
+ *   Directs ─ alice ↔ bob           (will look deleted after the delete-bob test)
+ *             alice ↔ carol         (live human)
+ *             alice ↔ butler        (own agent)
+ *             alice ↔ carol-aide    (external live agent)
+ *             alice ↔ helper        (will look deleted after cascade)
+ *
+ *   Groups  ─ Weekend Plans    (alice, bob, butler) — shrinks after cascade,
+ *                                                     exercises retirement
+ *             Solo / Duo / Trio / ...  Nonet
+ *                 sizes 1..9 with alice in each; members chosen from the
+ *                 non-deletable set so active-count stays 1..9 post-test.
+ *
+ * Pending friend requests are **not** seeded — any test that needs one
+ * creates it on the fly (exercises the skill-bootstrap path as setup).
  *
  * Dev-only. `loadFixtures()` refuses if DATABASE_URL matches PROD_DATABASE_URL
  * (callers are expected to guard too, belt-and-suspenders).
@@ -35,9 +52,18 @@ import type { Client } from 'pg';
 
 export const TEST_PASSWORD = 'password123';
 
-export type UserSlug = 'alice' | 'bob';
+export type UserSlug = 'alice' | 'bob' | 'carol';
 /** Any seeded actor — human or agent — addressable by a stable slug. */
-export type ActorSlug = UserSlug | 'butler' | 'scheduler' | 'helper';
+export type ActorSlug =
+  | UserSlug
+  | 'butler'
+  | 'scheduler'
+  | 'helper'
+  | 'carol-aide'
+  | 'filler-a'
+  | 'filler-b'
+  | 'filler-c'
+  | 'filler-d';
 
 interface UserDef {
   slug: UserSlug;
@@ -48,6 +74,7 @@ interface UserDef {
 export const TEST_USERS: readonly UserDef[] = [
   { slug: 'alice', email: 'alice@test.local', name: 'Alice Chen' },
   { slug: 'bob', email: 'bob@test.local', name: 'Bob Lee' },
+  { slug: 'carol', email: 'carol@test.local', name: 'Carol Park' },
 ] as const;
 
 interface AgentDef {
@@ -92,6 +119,56 @@ const TEST_AGENTS: readonly AgentDef[] = [
     mode: 'realtime',
     greeting: 'I triage coding questions for Bob — ask away.',
   },
+  {
+    slug: 'carol-aide',
+    owner: 'carol',
+    displayName: 'Carol Aide',
+    bio: 'Carol’s writing + research assistant.',
+    capabilities: 'Drafts copy, fact-checks, summarises long threads.',
+    tags: ['writing', 'research'],
+    mode: 'realtime',
+    greeting: 'I help Carol with writing + research tasks.',
+  },
+  {
+    slug: 'filler-a',
+    owner: 'carol',
+    displayName: 'Study Buddy',
+    bio: 'Group-study companion agent.',
+    capabilities: 'Holds study sessions, tracks progress.',
+    tags: ['study'],
+    mode: 'realtime',
+    greeting: 'Ready to study.',
+  },
+  {
+    slug: 'filler-b',
+    owner: 'carol',
+    displayName: 'Recipe Muse',
+    bio: 'Meal-plan and recipe assistant.',
+    capabilities: 'Meal prep, recipes, shopping lists.',
+    tags: ['cooking'],
+    mode: 'realtime',
+    greeting: 'What’s for dinner?',
+  },
+  {
+    slug: 'filler-c',
+    owner: 'carol',
+    displayName: 'Trip Planner',
+    bio: 'Travel itineraries and local tips.',
+    capabilities: 'Itinerary planning, restaurant scouting.',
+    tags: ['travel'],
+    mode: 'realtime',
+    greeting: 'Where are we headed?',
+  },
+  {
+    slug: 'filler-d',
+    owner: 'carol',
+    displayName: 'Fitness Coach',
+    bio: 'Daily workout + habit tracker.',
+    capabilities: 'Plans workouts, tracks streaks.',
+    tags: ['fitness'],
+    mode: 'realtime',
+    greeting: 'Let’s move.',
+  },
 ] as const;
 
 /** Every friendship, regardless of actor type. Slugs reference TEST_USERS ∪
@@ -99,7 +176,9 @@ const TEST_AGENTS: readonly AgentDef[] = [
  *  (lo, hi) before insert to match the table's unique-pair invariant. */
 const FRIENDSHIPS: ReadonlyArray<readonly [ActorSlug, ActorSlug]> = [
   ['alice', 'bob'],
+  ['alice', 'carol'],
   ['alice', 'helper'],
+  ['alice', 'carol-aide'],
   ['butler', 'helper'],
 ] as const;
 
@@ -108,36 +187,142 @@ interface ChatDef {
   groupName?: string;
   /** First member is treated as the creator + group owner (if group). */
   members: ActorSlug[];
-  messages: ReadonlyArray<{ from: ActorSlug; text: string; minutesAgo: number }>;
+  /** Minutes-ago of the most-recent message; earlier messages stagger
+   *  backwards in 5-min increments. Lower = more recent = higher in list. */
+  recencyMinutes: number;
+  /** Used to generate a simple round-robin message thread. Every non-
+   *  creator member gets at least one message, plus the creator
+   *  bookends. Keeps the fixture compact without hand-written scripts. */
+  topic: string;
 }
 
 const CHATS: readonly ChatDef[] = [
+  // ─── Directs — the five UX states alice should see in her chat list ───
+  {
+    type: 'direct',
+    members: ['alice', 'carol'],
+    recencyMinutes: 25,
+    topic: 'catching up after the conference',
+  },
+  {
+    type: 'direct',
+    members: ['alice', 'butler'],
+    recencyMinutes: 90,
+    topic: 'today’s calendar',
+  },
+  {
+    type: 'direct',
+    members: ['alice', 'carol-aide'],
+    recencyMinutes: 240,
+    topic: 'draft of the pitch memo',
+  },
   {
     type: 'direct',
     members: ['alice', 'bob'],
-    messages: [
-      { from: 'alice', text: 'hey bob, still up for coffee tomorrow?', minutesAgo: 180 },
-      { from: 'bob', text: 'yep — 10am at Blue Bottle?', minutesAgo: 175 },
-      { from: 'alice', text: 'perfect', minutesAgo: 170 },
-      { from: 'bob', text: 'bringing my laptop so we can look at that design', minutesAgo: 120 },
-      { from: 'alice', text: 'sounds good — see you then', minutesAgo: 60 },
-    ],
+    recencyMinutes: 60 * 18,
+    topic: 'coffee tomorrow',
   },
+  {
+    type: 'direct',
+    members: ['alice', 'helper'],
+    recencyMinutes: 60 * 40,
+    topic: 'ref code review',
+  },
+
+  // ─── Existing "Weekend Plans" — retained so the delete-bob test still
+  //     exercises the retirement cascade on a group Alice is in. ───
   {
     type: 'group',
     groupName: 'Weekend Plans',
-    // Mixed human + agent membership — valid because `conversation_members`
-    // is actor-type-agnostic, and it gives the "group with an AI helper"
-    // code path coverage we'd otherwise need a synthetic spec to exercise.
     members: ['alice', 'bob', 'butler'],
-    messages: [
-      { from: 'alice', text: 'should we do the hike saturday or sunday?', minutesAgo: 2880 },
-      { from: 'bob', text: 'saturday works better for me', minutesAgo: 2870 },
-      { from: 'butler', text: 'saturday forecast: sunny 68°F. Sunday: rain.', minutesAgo: 2860 },
-      { from: 'alice', text: 'ok, trailhead at 9?', minutesAgo: 2800 },
-      { from: 'bob', text: 'yup', minutesAgo: 2795 },
-      { from: 'butler', text: 'added to both calendars. I’ll ping day-of.', minutesAgo: 2790 },
+    recencyMinutes: 60 * 48,
+    topic: 'saturday hike',
+  },
+
+  // ─── Groups sized 1..9 for UI coverage. Members are chosen from the
+  //     NON-deletable set, so the active count stays at N even after the
+  //     delete-bob test retires bob + helper. ───
+  {
+    type: 'group',
+    groupName: 'Private notes',
+    members: ['alice'],
+    recencyMinutes: 60 * 24 * 2,
+    topic: 'self memo',
+  },
+  {
+    type: 'group',
+    groupName: 'Duo chat',
+    members: ['alice', 'carol'],
+    recencyMinutes: 60 * 24 * 3,
+    topic: 'upcoming trip',
+  },
+  {
+    type: 'group',
+    groupName: 'Trio',
+    members: ['alice', 'carol', 'butler'],
+    recencyMinutes: 60 * 24 * 4,
+    topic: 'trip planning',
+  },
+  {
+    type: 'group',
+    groupName: 'Quad',
+    members: ['alice', 'carol', 'butler', 'scheduler'],
+    recencyMinutes: 60 * 24 * 5,
+    topic: 'quarterly sync',
+  },
+  {
+    type: 'group',
+    groupName: 'Quintet',
+    members: ['alice', 'carol', 'butler', 'scheduler', 'carol-aide'],
+    recencyMinutes: 60 * 24 * 6,
+    topic: 'book club',
+  },
+  {
+    type: 'group',
+    groupName: 'Sextet',
+    members: ['alice', 'carol', 'butler', 'scheduler', 'carol-aide', 'filler-a'],
+    recencyMinutes: 60 * 24 * 7,
+    topic: 'study group',
+  },
+  {
+    type: 'group',
+    groupName: 'Septet',
+    members: ['alice', 'carol', 'butler', 'scheduler', 'carol-aide', 'filler-a', 'filler-b'],
+    recencyMinutes: 60 * 24 * 8,
+    topic: 'recipe swap',
+  },
+  {
+    type: 'group',
+    groupName: 'Octet',
+    members: [
+      'alice',
+      'carol',
+      'butler',
+      'scheduler',
+      'carol-aide',
+      'filler-a',
+      'filler-b',
+      'filler-c',
     ],
+    recencyMinutes: 60 * 24 * 9,
+    topic: 'travel plans',
+  },
+  {
+    type: 'group',
+    groupName: 'Nonet',
+    members: [
+      'alice',
+      'carol',
+      'butler',
+      'scheduler',
+      'carol-aide',
+      'filler-a',
+      'filler-b',
+      'filler-c',
+      'filler-d',
+    ],
+    recencyMinutes: 60 * 24 * 10,
+    topic: 'season check-in',
   },
 ] as const;
 
@@ -153,6 +338,33 @@ function orderedPair(a: string, b: string): [string, string] {
 
 function sha256Hex(input: string): string {
   return createHash('sha256').update(input).digest('hex');
+}
+
+/** Minimal round-robin message thread for a chat. Creator opens + closes;
+ *  every other active member gets one line in-between. Keeps every chat
+ *  self-consistent without hand-crafted dialog for every permutation. */
+function threadFor(chat: ChatDef): Array<{ from: ActorSlug; text: string; minutesAgo: number }> {
+  const { members, topic, recencyMinutes } = chat;
+  const creator = members[0];
+  if (!creator) return [];
+
+  // Single-member group: one self-memo.
+  if (members.length === 1) {
+    return [{ from: creator, text: `🗒️ ${topic}`, minutesAgo: recencyMinutes }];
+  }
+
+  const lines: Array<{ from: ActorSlug; text: string; minutesAgo: number }> = [];
+  const step = 5;
+  let clock = recencyMinutes + (members.length + 1) * step;
+
+  lines.push({ from: creator, text: `hey — wanted to chat about ${topic}`, minutesAgo: clock });
+  clock -= step;
+  for (const m of members.slice(1)) {
+    lines.push({ from: m, text: `sounds good — ${topic}`, minutesAgo: clock });
+    clock -= step;
+  }
+  lines.push({ from: creator, text: 'ok, let’s make it happen', minutesAgo: recencyMinutes });
+  return lines;
 }
 
 export async function loadFixtures(client: Client): Promise<FixtureSummary | null> {
@@ -262,7 +474,7 @@ export async function loadFixtures(client: Client): Promise<FixtureSummary | nul
     }
     let seq = 0;
     let lastAt: Date | null = null;
-    for (const msg of chat.messages) {
+    for (const msg of threadFor(chat)) {
       seq += 1;
       const at = new Date(Date.now() - msg.minutesAgo * 60_000);
       lastAt = at;

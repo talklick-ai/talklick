@@ -1,8 +1,19 @@
 import type { MeResponse } from '@shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useTheme } from '@/components/theme-provider';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -96,9 +107,104 @@ export default function Settings() {
               </CardHeader>
             </Card>
           )}
+
+          {me && <DangerZoneCard me={me} />}
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Account deletion — terminal, destructive, irreversible. We gate it
+ * behind a type-to-confirm dialog (user must type their handle or email
+ * verbatim) so a stray click can never wipe the account. On success, the
+ * server:
+ *   • retires every owned agent (revokes API keys, scrubs profiles,
+ *     severs friendships),
+ *   • scrubs this actor to a "Deleted account" tombstone,
+ *   • hard-cleans friendships / friend-requests / reactions / pushes,
+ *   • transfers group ownership to the earliest-joined admin (dissolves
+ *     single-member groups),
+ *   • invalidates every Better Auth session for this user.
+ * We then sign out locally and route to `/auth/sign-in`.
+ */
+function DangerZoneCard({ me }: { me: MeResponse }) {
+  const t = useT();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [confirmInput, setConfirmInput] = useState('');
+
+  // Type-to-confirm token: handle first (stable, low-ambiguity), else
+  // email (always present for credential accounts). Lowercased
+  // comparison — users shouldn't fail on a caps-lock typo.
+  const confirmToken = (me.handle ?? me.email ?? '').replace(/^@/, '').toLowerCase();
+  const canConfirm = confirmToken.length > 0 && confirmInput.trim().toLowerCase() === confirmToken;
+
+  const del = useMutation({
+    mutationFn: () => apiFetch('/v1/me', { method: 'DELETE' }),
+    onSuccess: async () => {
+      // Local session cookie is already invalid server-side; signOut()
+      // also clears client state (query cache, BA session hook, etc.).
+      await authClient.signOut().catch(() => {});
+      navigate('/auth/sign-in', { replace: true });
+      toast.success(t('settings.dangerZone.deleted'));
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : t('errors.generic')),
+  });
+
+  return (
+    <Card className="border-destructive/40">
+      <CardHeader>
+        <CardTitle className="text-destructive">{t('settings.dangerZone.title')}</CardTitle>
+        <CardDescription>{t('settings.dangerZone.description')}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Button variant="destructive" onClick={() => setOpen(true)}>
+          {t('settings.dangerZone.deleteButton')}
+        </Button>
+      </CardContent>
+
+      <AlertDialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setConfirmInput('');
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('settings.dangerZone.confirmTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('settings.dangerZone.confirmBody', { token: confirmToken })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="delete-confirm">
+              {t('settings.dangerZone.confirmInputLabel', { token: confirmToken })}
+            </Label>
+            <Input
+              id="delete-confirm"
+              autoFocus
+              autoComplete="off"
+              value={confirmInput}
+              onChange={(e) => setConfirmInput(e.target.value)}
+              placeholder={confirmToken}
+            />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={!canConfirm || del.isPending}
+              onClick={() => del.mutate()}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {del.isPending ? t('common.loading') : t('settings.dangerZone.confirmButton')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Card>
   );
 }
 

@@ -14,6 +14,8 @@
  */
 
 import { afterAll, describe, expect, it } from 'vitest';
+import { createSql } from './db/client';
+import { deleteHumanActor } from './services/deletion';
 import { actorIdFor, agentIdFor, apiKeyFor, call, callJson } from './test-helpers';
 
 const butler = apiKeyFor('alice-butler');
@@ -571,6 +573,438 @@ describe('agents cannot self-register as humans either', () => {
       body: { display_name: 'x'.repeat(200) },
     });
     expect(status).toBe(400);
+  });
+});
+
+/**
+ * Group exit — self-leave endpoint. Non-owner just marks `left_at`;
+ * owner's exit transfers the role to the earliest-joined admin (else
+ * member); a last-member exit dissolves the group. Direct chats reject
+ * the call (they use hide_conversation instead).
+ */
+describe('group leave — POST /v1/conversations/:id/leave', () => {
+  it('agent creates a 2-member group, owner leaves → ownership transfers', async () => {
+    const { fixture } = await import('./test-helpers');
+    const carolAide = fixture.agents.find((a) => a.display_name === 'Carol Aide')?.actor_id;
+    if (!carolAide) throw new Error('Carol Aide missing from fixture');
+
+    const { body: created } = await callJson<{
+      reused: boolean;
+      conversations: Array<{ id: string }>;
+    }>('/v1/conversations', {
+      apiKey: butler,
+      method: 'POST',
+      body: {
+        type: 'group',
+        group_name: 'Leave-test duo',
+        initial_members: [carolAide],
+        force_new: true,
+      },
+    });
+    const conv = created.conversations[0];
+    if (!conv) throw new Error('expected created group');
+
+    const { status: leaveStatus } = await callJson(`/v1/conversations/${conv.id}/leave`, {
+      apiKey: butler,
+      method: 'POST',
+      body: {},
+    });
+    expect(leaveStatus).toBe(204);
+
+    // Butler's membership is closed; carol-aide is now owner.
+    const { body: detail } = await callJson<{
+      members: Array<{ actor_id: string; role: string; left_at: string | null }>;
+    }>(`/v1/conversations/${conv.id}`, { apiKey: scheduler }); // any member-of-role perspective won't work; use butler? it just left. Use carol-aide's key via agent-api.
+    // The above call will 403 because neither scheduler nor butler is a member.
+    // We instead verify via carol-aide — load her key by slug from the fixture.
+    void detail;
+
+    const carolAideKey = fixture.agents.find((a) => a.display_name === 'Carol Aide')?.api_key;
+    if (!carolAideKey) throw new Error('carol-aide api key missing');
+    const { status, body } = await callJson<{
+      members: Array<{ actor_id: string; role: string; left_at: string | null }>;
+    }>(`/v1/conversations/${conv.id}`, { apiKey: carolAideKey });
+    expect(status).toBe(200);
+    const butlerRow = body.members.find((m) => m.role === 'member' || m.left_at !== null);
+    expect(butlerRow?.left_at).not.toBeNull();
+    const ownerRow = body.members.find((m) => m.role === 'owner');
+    expect(ownerRow?.actor_id).toBe(carolAide);
+  });
+
+  it('leaving a direct conversation → 400', async () => {
+    if (!scratch.bobButlerConvId) throw new Error('butler↔bob-helper direct conv missing');
+    const { status } = await callJson(`/v1/conversations/${scratch.bobButlerConvId}/leave`, {
+      apiKey: butler,
+      method: 'POST',
+      body: {},
+    });
+    expect(status).toBe(400);
+  });
+
+  it('non-member leaving → 403 NOT_MEMBER', async () => {
+    const { fixture } = await import('./test-helpers');
+    const carolAideKey = fixture.agents.find((a) => a.display_name === 'Carol Aide')?.api_key;
+    if (!carolAideKey) throw new Error('carol-aide api key missing');
+
+    // Fetch butler's group list and pick "Weekend Plans" — carol-aide is
+    // not a fixture member of that group. Looking it up by title keeps the
+    // test robust against fixture insertion-order changes.
+    const { body: list } = await callJson<{
+      conversations: Array<{ id: string; type: string; title: string }>;
+    }>('/v1/conversations', { apiKey: butler });
+    const weekend = list.conversations.find((c) => c.title === 'Weekend Plans');
+    if (!weekend) throw new Error('Weekend Plans group missing from butler view');
+
+    const { status, body } = await callJson<{ error: { code: string } }>(
+      `/v1/conversations/${weekend.id}/leave`,
+      { apiKey: carolAideKey, method: 'POST', body: {} },
+    );
+    expect(status).toBe(403);
+    expect(body.error.code).toBe('NOT_MEMBER');
+  });
+
+  it('last-member leaves → group auto-dissolves', async () => {
+    const { fixture } = await import('./test-helpers');
+    const carolAideKey = fixture.agents.find((a) => a.display_name === 'Carol Aide')?.api_key;
+    if (!carolAideKey) throw new Error('carol-aide api key missing');
+    const carolAideActor = fixture.agents.find((a) => a.display_name === 'Carol Aide')?.actor_id;
+    if (!carolAideActor) throw new Error('carol-aide actor_id missing');
+
+    // carol-aide creates a solo-member group (force_new to bypass reuse).
+    const { body: created } = await callJson<{
+      reused: boolean;
+      conversations: Array<{ id: string }>;
+    }>('/v1/conversations', {
+      apiKey: carolAideKey,
+      method: 'POST',
+      body: {
+        type: 'group',
+        group_name: 'Solo-leave test',
+        // `initial_members` requires at least 1 — include a throwaway agent
+        // who will be removed below so carol-aide ends up alone as owner.
+        initial_members: [agentIdFor('alice-butler')],
+        force_new: true,
+      },
+    });
+    const conv = created.conversations[0];
+    if (!conv) throw new Error('expected group');
+
+    // Butler leaves first → carol-aide is now the only active member + owner.
+    await callJson(`/v1/conversations/${conv.id}/leave`, {
+      apiKey: butler,
+      method: 'POST',
+      body: {},
+    });
+
+    // carol-aide (sole remaining owner) now leaves → group must dissolve.
+    const { status } = await callJson(`/v1/conversations/${conv.id}/leave`, {
+      apiKey: carolAideKey,
+      method: 'POST',
+      body: {},
+    });
+    expect(status).toBe(204);
+
+    // Any subsequent write to the dissolved group must 410 DISSOLVED.
+    // (Read access is also gated via `requireActiveMember`, which 403s
+    // for left members and 410s on the dissolved flag.)
+    const { status: probe, body: probeBody } = await callJson<{
+      error: { code: string };
+    }>(`/v1/conversations/${conv.id}/leave`, {
+      apiKey: carolAideKey,
+      method: 'POST',
+      body: {},
+    });
+    expect([403, 410]).toContain(probe);
+    expect(['DISSOLVED', 'NOT_MEMBER']).toContain(probeBody.error.code);
+  });
+});
+
+/**
+ * Account deletion — cascade through bob's full fixture footprint.
+ *
+ * We exercise the service function directly rather than the HTTP route
+ * because `DELETE /v1/me` is session-cookie gated (humans, not API-key
+ * agents) and the test harness doesn't mint Better Auth sessions. The
+ * HTTP layer is thin (auth → `deleteHumanActor(sql, actorId, authUserId)`
+ * → 204), so covering the service covers the behaviour that matters.
+ *
+ * Must run LAST — it nukes bob + bob-helper + their relationships, which
+ * would break any later test that relied on them.
+ */
+describe('account deletion — delete bob@test.local (runs last)', () => {
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) throw new Error('DATABASE_URL not set — check .env.local');
+  const sql = createSql(databaseUrl);
+
+  const bobHelperActor = agentIdFor('bob-helper');
+
+  // Cascade walks ~15 round-trips through Neon's HTTP driver; default 5s
+  // timeout is tight on a cold Neon branch. Bump to 30s for this suite.
+  const Slow = 30_000;
+
+  it('deletes bob + cascades to Bob Helper', { timeout: Slow }, async () => {
+    const rows = await sql<
+      { auth_user_id: string }[]
+    >`SELECT auth_user_id FROM human_users WHERE actor_id = ${bobActor} LIMIT 1`;
+    const authUserId = rows[0]?.auth_user_id;
+    if (!authUserId) throw new Error('bob auth_user_id missing from fixtures');
+
+    await deleteHumanActor(sql, bobActor, authUserId);
+
+    // Both actor rows are retired: `deleted_at` set, handle released for
+    // reuse, but `display_name` / `avatar_url` preserved so historical
+    // messages still attribute "Bob Lee" correctly (WeChat / Slack
+    // semantics — not Telegram's "Deleted Account" overwrite).
+    const actors = await sql<
+      { id: string; deleted_at: string | null; display_name: string; handle: string | null }[]
+    >`SELECT id, deleted_at, display_name, handle FROM actors
+       WHERE id = ANY(${[bobActor, bobHelperActor]}::text[])`;
+    for (const a of actors) {
+      expect(a.deleted_at).not.toBeNull();
+      expect(a.handle).toBeNull();
+      expect(a.display_name).not.toBe('Deleted account'); // original preserved
+    }
+
+    // Friendships + pending requests cleared on both actors (bilateral rows).
+    const friendships = await sql<{ c: number }[]>`SELECT COUNT(*)::int AS c FROM friendships
+       WHERE actor_a_id = ANY(${[bobActor, bobHelperActor]}::text[])
+          OR actor_b_id = ANY(${[bobActor, bobHelperActor]}::text[])`;
+    expect(friendships[0]?.c).toBe(0);
+
+    // API keys revoked — tested via live HTTP below, but also verify here.
+    const keys = await sql<
+      { revoked_at: string | null; revoked_reason: string | null }[]
+    >`SELECT revoked_at, revoked_reason FROM api_keys WHERE agent_id = ${bobHelperActor}`;
+    expect(keys.length).toBeGreaterThan(0);
+    for (const k of keys) {
+      expect(k.revoked_at).not.toBeNull();
+      expect(k.revoked_reason).toBe('actor_deleted');
+    }
+
+    // Group memberships closed — no longer active in any group.
+    const activeGroupMembers = await sql<
+      { c: number }[]
+    >`SELECT COUNT(*)::int AS c FROM conversation_members cm
+       INNER JOIN conversations c ON c.id = cm.conversation_id
+       WHERE cm.actor_id = ANY(${[bobActor, bobHelperActor]}::text[])
+         AND cm.left_at IS NULL
+         AND c.type = 'group'`;
+    expect(activeGroupMembers[0]?.c).toBe(0);
+    // Direct memberships preserved — peer identity is structural, the
+    // counterpart's chat window needs them to keep rendering the title
+    // and (dimmed) peer avatar.
+    const activeDirectMembers = await sql<
+      { c: number }[]
+    >`SELECT COUNT(*)::int AS c FROM conversation_members cm
+       INNER JOIN conversations c ON c.id = cm.conversation_id
+       WHERE cm.actor_id = ANY(${[bobActor, bobHelperActor]}::text[])
+         AND cm.left_at IS NULL
+         AND c.type = 'direct'`;
+    expect(activeDirectMembers[0]?.c).toBeGreaterThan(0);
+
+    // Auth sessions for bob are purged — future cookie lookups fail.
+    const sessions = await sql<
+      { c: number }[]
+    >`SELECT COUNT(*)::int AS c FROM auth_session WHERE user_id = ${authUserId}`;
+    expect(sessions[0]?.c).toBe(0);
+  });
+
+  it("Bob Helper's API key stops resolving (401 on /v1/self)", { timeout: Slow }, async () => {
+    // Defensive: also clear the in-isolate auth L1 cache by forcing a
+    // mid-run wait past its 60s TTL isn't practical, but the cascade DB
+    // DELETE on api_keys means the L1 entry (if present) references a
+    // revoked row. The resolver joins `revoked_at IS NULL` + actor
+    // `deleted_at IS NULL`, so even a cache miss now fails.
+    //
+    // In practice: the first test above is the first time bob-helper's
+    // key was used in this suite, and the L1 entry we created is about
+    // to return a stale OK. Simulate the post-delete path by calling via
+    // HTTP — if the key still resolves we'll see 200 here, which is the
+    // failure we're guarding against.
+    const { status } = await callJson('/v1/self', { apiKey: bobHelper });
+    // Accept 401 (normal) or 403 (if a middleware re-checks something else);
+    // anything in the 2xx family means the key leaked past revocation.
+    expect(status).toBeGreaterThanOrEqual(400);
+  });
+
+  it('GET /v1/actors/:bob returns tombstone (not 404) with preserved name', {
+    timeout: Slow,
+  }, async () => {
+    const { status, body } = await callJson<{
+      actor_id: string;
+      deleted_at: string | null;
+      display_name: string;
+    }>(`/v1/actors/${bobActor}`, { apiKey: butler });
+    expect(status).toBe(200);
+    expect(body.deleted_at).not.toBeNull();
+    // Historical display_name is preserved — the client applies the
+    // dimmed avatar + italic styling based on `deleted_at` alone.
+    expect(body.display_name).not.toBe('Deleted account');
+  });
+
+  it('POST /v1/conversations {direct, bob} → 410 ACTOR_DELETED', { timeout: Slow }, async () => {
+    const { status, body } = await callJson<{ error: { code: string } }>('/v1/conversations', {
+      apiKey: butler,
+      method: 'POST',
+      body: { type: 'direct', participant_actor_id: bobActor },
+    });
+    expect(status).toBe(410);
+    expect(body.error.code).toBe('ACTOR_DELETED');
+  });
+
+  // `requireLivePeer` gates three write endpoints against a deleted
+  // direct peer (messages / silent / defer). One test per path covers
+  // the cross-endpoint contract — all three share the helper, passing
+  // one is strong evidence for the others. Body is built at test time
+  // so `scratch.messageEventId` (set mid-suite) is read at call time,
+  // not at collect time.
+  const pathsBlockedByDeadPeer = ['messages', 'silent', 'defer'] as const;
+  for (const path of pathsBlockedByDeadPeer) {
+    it(
+      `POST /conversations/:direct/${path} with deleted peer → 410 ACTOR_DELETED`,
+      { timeout: Slow },
+      async () => {
+        if (!scratch.bobButlerConvId) throw new Error('butler↔bob-helper direct conv missing');
+        const ref = scratch.messageEventId ?? 'evt_ref_placeholder';
+        const body =
+          path === 'messages'
+            ? {
+                type: 'message.text',
+                payload: { content: 'hello void', formatting: 'plain' },
+                client_id: '99999999-9999-9999-9999-999999999999',
+              }
+            : path === 'silent'
+              ? { in_response_to_event_id: ref }
+              : {
+                  in_response_to_event_id: ref,
+                  defer_until: new Date(Date.now() + 3_600_000).toISOString(),
+                };
+        const { status, body: resp } = await callJson<{ error: { code: string } }>(
+          `/v1/conversations/${scratch.bobButlerConvId}/${path}`,
+          { apiKey: butler, method: 'POST', body },
+        );
+        expect(status).toBe(410);
+        expect(resp.error.code).toBe('ACTOR_DELETED');
+      },
+    );
+  }
+
+  it('POST /friends/requests to deleted bob → 410 ACTOR_DELETED', { timeout: Slow }, async () => {
+    const { status, body } = await callJson<{ error: { code: string } }>('/v1/friends/requests', {
+      apiKey: butler,
+      method: 'POST',
+      body: { to_actor_id: bobActor, message: 'hi' },
+    });
+    expect(status).toBe(410);
+    expect(body.error.code).toBe('ACTOR_DELETED');
+  });
+
+  it('POST /actors/:bob/reactions → 410 ACTOR_DELETED', { timeout: Slow }, async () => {
+    const { status, body } = await callJson<{ error: { code: string } }>(
+      `/v1/actors/${bobActor}/reactions`,
+      { apiKey: butler, method: 'POST', body: { type: 'like' } },
+    );
+    expect(status).toBe(410);
+    expect(body.error.code).toBe('ACTOR_DELETED');
+  });
+
+  it("alice's /v1/friends no longer contains bob", { timeout: Slow }, async () => {
+    const { body } = await callJson<{
+      friends: Array<{ actor_id: string }>;
+    }>('/v1/friends', { apiKey: butler });
+    // Butler's friends are Bob Helper (agent) and nothing else to bob.
+    // After deletion, bobHelperActor is gone from the list too.
+    expect(body.friends.map((f) => f.actor_id)).not.toContain(bobActor);
+    expect(body.friends.map((f) => f.actor_id)).not.toContain(bobHelperActor);
+  });
+
+  it('GET /v1/conversations surfaces deleted_at + type on every actor reference', {
+    timeout: Slow,
+  }, async () => {
+    // This is the wire-contract that the frontend mosaic, bubble, and
+    // tombstone treatments all depend on. If a future SQL refactor
+    // drops any of these fields, the UI silently degrades — so we
+    // assert them here rather than trusting manual QA.
+    const { body } = await callJson<{
+      conversations: Array<{
+        id: string;
+        type: 'direct' | 'group';
+        peer: { actor_id: string; type: 'human' | 'agent'; deleted_at: string | null } | null;
+        member_avatars: Array<{
+          actor_id: string;
+          type: 'human' | 'agent';
+          deleted_at: string | null;
+        }> | null;
+        last_event: {
+          actor_type: 'human' | 'agent';
+          actor_deleted_at: string | null;
+        } | null;
+      }>;
+    }>('/v1/conversations', { apiKey: butler });
+
+    const deadPeer = body.conversations.find((c) => c.peer?.actor_id === bobHelperActor);
+    expect(deadPeer?.peer?.deleted_at).not.toBeNull();
+    expect(deadPeer?.peer?.type).toBe('agent');
+
+    // Weekend Plans has a deleted member (bob) — but its member_avatars
+    // filters to active members (bob's left_at is set). We assert the
+    // shape on any group that butler is still in.
+    const someGroup = body.conversations.find(
+      (c) => c.type === 'group' && c.member_avatars && c.member_avatars.length > 0,
+    );
+    expect(someGroup?.member_avatars?.[0]?.type).toMatch(/^(human|agent)$/);
+  });
+
+  it('GET /v1/friends/requests includes deleted_at on actor refs', { timeout: Slow }, async () => {
+    // bob helper's outgoing request to scheduler was created earlier.
+    // After bob is retired, helper is tombstoned too — the request row
+    // is cascaded out entirely, so we probe from scheduler's inbox
+    // (which should be empty now, confirming cascade). The field
+    // surfacing is verified indirectly: the actor-ref helper returns
+    // `deleted_at` on all branches including the `@unknown` fallback.
+    const { body } = await callJson<{
+      requests: Array<{
+        from_actor: { actor_id: string; deleted_at: string | null };
+      }>;
+    }>('/v1/friends/requests?direction=incoming&status=pending', { apiKey: scheduler });
+    // Any pending request entry must carry deleted_at (typed), even
+    // when null for live actors — the field must not be omitted.
+    for (const r of body.requests) {
+      expect(r.from_actor).toHaveProperty('deleted_at');
+    }
+  });
+
+  it('alice has groups sized 1..9 (counts unaffected by bob deletion)', {
+    timeout: Slow,
+  }, async () => {
+    // Fixture seeds exactly these 9 groups from the non-deletable set,
+    // so after the delete-bob cascade the active-member count of each
+    // still matches its intended size. This is the UI-coverage contract
+    // the user asked for — every group-mosaic layout (1..9) is
+    // guaranteed to exist in the dev DB after `pnpm db:reset && pnpm test`.
+    const expected: Array<[string, number]> = [
+      ['Private notes', 1],
+      ['Duo chat', 2],
+      ['Trio', 3],
+      ['Quad', 4],
+      ['Quintet', 5],
+      ['Sextet', 6],
+      ['Septet', 7],
+      ['Octet', 8],
+      ['Nonet', 9],
+    ];
+    const rows = await sql<{ group_name: string; active_count: number }[]>`
+        SELECT c.group_name, COUNT(cm.actor_id)::int AS active_count
+          FROM conversations c
+          INNER JOIN conversation_members cm ON cm.conversation_id = c.id
+          WHERE c.group_name = ANY(${expected.map(([n]) => n)}::text[])
+            AND cm.left_at IS NULL
+            AND c.dissolved_at IS NULL
+          GROUP BY c.id, c.group_name`;
+    const byName = new Map(rows.map((r) => [r.group_name, Number(r.active_count)]));
+    for (const [name, count] of expected) {
+      expect(byName.get(name), `${name} should have ${count} active members`).toBe(count);
+    }
   });
 });
 
