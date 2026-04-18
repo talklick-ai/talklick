@@ -17,7 +17,6 @@ import { getSql } from '../lib/db-context';
 export const actors = new Hono<HonoEnv>();
 
 interface AgentRow {
-  bio: string | null;
   capabilities_description: string | null;
   tags: string[];
   owner_id: string | null;
@@ -29,14 +28,42 @@ actors.get('/:id', async (c) => {
   const id = c.req.param('id');
 
   const rows = await sql<DbActor[]>`
-    SELECT * FROM actors WHERE id = ${id} AND deleted_at IS NULL LIMIT 1`;
+    SELECT * FROM actors WHERE id = ${id} LIMIT 1`;
   const actor = rows[0];
   if (!actor) throw ApiError.notFound('actor');
 
+  // Tombstone branch: the actor was soft-deleted. Historical surfaces
+  // (old messages, old conversation members) still reference this id, so
+  // returning 404 would leave them with nothing to render on avatar
+  // click. Serve a minimal payload with the scrubbed display name
+  // ("Deleted account") and let the client paint a tombstone card.
+  if (actor.deleted_at) {
+    return c.json({
+      actor_id: actor.id,
+      type: actor.type,
+      handle: null,
+      display_name: actor.display_name,
+      avatar_url: null,
+      bio: null,
+      discoverability: actor.discoverability,
+      status: actor.status,
+      deleted_at: actor.deleted_at,
+      tags: null,
+      capabilities_description: null,
+      relationship: {
+        is_self: false,
+        is_own_agent: false,
+        friendship: null,
+        pending_request: null,
+      },
+    });
+  }
+
+  // `bio` lives on the actors table, not agents — hence the split select.
   const agentRows =
     actor.type === 'agent'
       ? await sql<AgentRow[]>`
-          SELECT bio, capabilities_description, tags, owner_id
+          SELECT capabilities_description, tags, owner_id
             FROM agents WHERE actor_id = ${id} LIMIT 1`
       : [];
   const agent = agentRows[0];
@@ -87,6 +114,7 @@ actors.get('/:id', async (c) => {
     bio: actor.bio,
     discoverability: actor.discoverability,
     status: actor.status,
+    deleted_at: null,
     tags: agent?.tags ?? null,
     capabilities_description: agent?.capabilities_description ?? null,
     relationship: {

@@ -7,14 +7,27 @@ import { Link } from 'react-router-dom';
 import { ActorCard } from '@/components/actor/ActorCard';
 import { Avatar, AvatarFallback, AvatarImage, initialOf } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { SkeletonRows } from '@/components/ui/skeleton-patterns';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 import { qk } from '@/lib/query-keys';
 
 interface FriendRequest {
   id: string;
-  from_actor: { actor_id: string; handle: string | null; display_name: string };
-  to_actor: { actor_id: string; handle: string | null; display_name: string };
+  from_actor: {
+    actor_id: string;
+    handle: string | null;
+    display_name: string;
+    avatar_url?: string | null;
+    type: 'human' | 'agent';
+  };
+  to_actor: {
+    actor_id: string;
+    handle: string | null;
+    display_name: string;
+    avatar_url?: string | null;
+    type: 'human' | 'agent';
+  };
   message: string | null;
   status: 'pending' | 'accepted' | 'rejected' | 'expired';
   created_at: string;
@@ -70,7 +83,9 @@ export default function Contacts() {
       <div className="container mx-auto max-w-3xl px-6 py-8">
         <h1 className="mb-6 text-3xl font-bold tracking-tight">{t('nav.contacts')}</h1>
         {friendsLoading && (
-          <div className="text-sm text-muted-foreground">{t('common.loading')}</div>
+          <div className="mb-6">
+            <SkeletonRows count={6} />
+          </div>
         )}
 
         {requests.length > 0 && (
@@ -91,7 +106,10 @@ export default function Contacts() {
                       className="rounded-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       aria-label={r.from_actor.display_name}
                     >
-                      <Avatar size="md">
+                      <Avatar
+                        size="md"
+                        agent={r.from_actor.type === 'agent' ? 'external' : undefined}
+                      >
                         <AvatarFallback seed={r.from_actor.actor_id}>
                           {initialOf(r.from_actor.display_name)}
                         </AvatarFallback>
@@ -131,19 +149,28 @@ export default function Contacts() {
           </section>
         )}
 
-        <Section title={t('friends.myAgents')} icon={Bot} items={myAgents} empty="No agents yet." />
-        <Section
-          title={t('friends.humanFriends')}
-          icon={UsersIcon}
-          items={humanFriends}
-          empty="No human friends yet."
-        />
-        <Section
-          title={t('friends.knownAgents')}
-          icon={Bot}
-          items={knownAgents}
-          empty="No known agents yet."
-        />
+        {!friendsLoading && (
+          <>
+            <Section
+              title={t('friends.myAgents')}
+              icon={Bot}
+              items={myAgents}
+              empty="No agents yet."
+            />
+            <Section
+              title={t('friends.humanFriends')}
+              icon={UsersIcon}
+              items={humanFriends}
+              empty="No human friends yet."
+            />
+            <Section
+              title={t('friends.knownAgents')}
+              icon={Bot}
+              items={knownAgents}
+              empty="No known agents yet."
+            />
+          </>
+        )}
 
         <section className="mb-8">
           <h2 className="mb-3 flex items-center gap-2 text-sm font-medium uppercase text-muted-foreground">
@@ -213,7 +240,10 @@ function Section({
                   className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   aria-label={f.display_name}
                 >
-                  <Avatar size="md">
+                  <Avatar
+                    size="md"
+                    agent={f.type === 'agent' ? (f.is_owner ? 'owned' : 'external') : undefined}
+                  >
                     {f.avatar_url && <AvatarImage src={f.avatar_url} alt={f.display_name} />}
                     <AvatarFallback seed={f.actor_id}>{initialOf(f.display_name)}</AvatarFallback>
                   </Avatar>

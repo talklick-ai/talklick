@@ -134,6 +134,36 @@ export async function requireActiveMember(
   }
 }
 
+/**
+ * Write-path gate for direct conversations whose peer deleted their
+ * account. The caller's own membership stays open (peer identity is
+ * structural in a direct chat), but new writes into that void are
+ * rejected with `ACTOR_DELETED` 410 — same error code the create-
+ * conversation path uses for the pre-chat case.
+ *
+ * Cheap short-circuit: for group conversations this single query still
+ * runs but returns no row (the CASE narrows to direct), so callers
+ * don't need to branch.
+ */
+export async function requireLivePeer(
+  sql: Sql,
+  conversationId: string,
+  callerId: string,
+): Promise<void> {
+  const rows = await sql<{ deleted_at: string | null }[]>`
+    SELECT a.deleted_at
+      FROM conversations c
+      INNER JOIN conversation_members cm ON cm.conversation_id = c.id
+      INNER JOIN actors a ON a.id = cm.actor_id
+      WHERE c.id = ${conversationId}
+        AND c.type = 'direct'
+        AND cm.actor_id <> ${callerId}
+      LIMIT 1`;
+  if (rows[0]?.deleted_at) {
+    throw ApiError.gone('ACTOR_DELETED', 'The other participant has deleted their account');
+  }
+}
+
 /** Atomically bump the reaction count for an event. */
 export async function bumpReactionCount(
   sql: Sql,

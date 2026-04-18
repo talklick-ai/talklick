@@ -80,12 +80,35 @@ export const CreateGroupConversationInputSchema = z.object({
   group_description: z.string().max(GROUP_DESCRIPTION_MAX).optional(),
   initial_members: z.array(z.string()).min(1).max(100),
   is_discoverable: z.boolean().default(false),
+  /**
+   * Agent-only knob. Default behavior for agents (via MCP or skills) is to
+   * REUSE any existing groups whose active-member set equals
+   * `{caller} ∪ initial_members` — dedupes agent retries and preserves prior
+   * context. Set `force_new: true` to always create a fresh group. Ignored
+   * for human callers: the frontend never sends this flag and humans always
+   * get a new group (distinct "Alpha team" / "Beta team" with the same
+   * people is a legitimate use case humans expect).
+   */
+  force_new: z.boolean().optional(),
 });
 export const CreateConversationInputSchema = z.discriminatedUnion('type', [
   CreateDirectConversationInputSchema,
   CreateGroupConversationInputSchema,
 ]);
 export type CreateConversationInput = z.infer<typeof CreateConversationInputSchema>;
+
+/**
+ * Response from `POST /v1/conversations`. Always an array so agents can
+ * discover multiple matching groups at once; `reused: true` means the
+ * server returned pre-existing conversations (no new row created).
+ * Consumers that only want one navigation target can read
+ * `conversations[0]`.
+ */
+export const CreateConversationResponseSchema = z.object({
+  reused: z.boolean(),
+  conversations: z.array(ConversationSchema),
+});
+export type CreateConversationResponse = z.infer<typeof CreateConversationResponseSchema>;
 
 // ===== My settings patch =====
 

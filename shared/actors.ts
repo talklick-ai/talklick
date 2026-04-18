@@ -43,5 +43,8 @@ export const ActorRefSchema = z.object({
   display_name: z.string(),
   avatar_url: z.string().url().nullable().optional(),
   type: ActorType,
+  /** Set when the actor was soft-deleted; drives the gray-avatar
+   *  tombstone treatment in every list / bubble / member grid. */
+  deleted_at: z.string().datetime().nullable().optional(),
 });
 export type ActorRef = z.infer<typeof ActorRefSchema>;

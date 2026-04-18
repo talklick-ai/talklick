@@ -1,3 +1,4 @@
+import type { MeResponse } from '@shared';
 import { useQuery } from '@tanstack/react-query';
 import { formatDistanceToNowStrict } from 'date-fns';
 import {
@@ -40,9 +41,13 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
+import { conversationPreview, pendingPreview } from '@/lib/message-preview';
 import { useOptimisticMutation } from '@/lib/optimistic';
+import type { OutboxItem } from '@/lib/outbox';
 import { usePerspective } from '@/lib/perspective';
 import { qk } from '@/lib/query-keys';
+import { useOutboxItems } from '@/lib/use-outbox';
+import { agentKindFor, useOwnedAgentIds } from '@/lib/use-owned-agents';
 import { cn } from '@/lib/utils';
 import { CreateConversationDialog } from './CreateConversationDialog';
 
@@ -51,12 +56,26 @@ interface PeerSummary {
   display_name: string;
   avatar_url: string | null;
   type: 'human' | 'agent';
+  deleted_at: string | null;
 }
 
 interface MemberAvatar {
   actor_id: string;
   display_name: string;
   avatar_url: string | null;
+  type: 'human' | 'agent';
+  deleted_at: string | null;
+}
+
+interface LastEventSummary {
+  type: string;
+  payload: unknown;
+  actor_id: string;
+  actor_name: string;
+  actor_type: 'human' | 'agent';
+  actor_deleted_at: string | null;
+  withdrawn_at: string | null;
+  created_at: string;
 }
 
 interface ConversationListItem {
@@ -74,6 +93,9 @@ interface ConversationListItem {
   peer: PeerSummary | null;
   /** First 9 members (by joined_at) — powers the mosaic group avatar. */
   member_avatars: MemberAvatar[] | null;
+  /** Most recent event — powers the WeChat-style row preview. Null for a
+   *  freshly-created conversation with no events yet. */
+  last_event: LastEventSummary | null;
   /** Server-derived display label; safe to use as-is. */
   title: string;
 }
@@ -90,6 +112,22 @@ export function ConversationListPane() {
     queryKey: listKey,
     queryFn: () => apiFetch('/v1/conversations', { actingAs }),
   });
+
+  // Current actor id — needed to prefix own messages with "You: " in the
+  // preview. In primary perspective we read it from /v1/me; in secondary the
+  // perspective hook already knows which agent we're acting as.
+  const { data: me } = useQuery<MeResponse>({
+    queryKey: qk.me.self(),
+    queryFn: () => apiFetch('/v1/me'),
+    enabled: !actingAs,
+  });
+  const myActorId = actingAs ?? me?.id ?? null;
+
+  // Pending outbox items (all conversations) — indexed by conversation id so
+  // a just-sent message shows in its row instantly. "发出即显示" — the server
+  // round-trip is invisible; the row jumps to the top the moment you press
+  // send, same as every modern messenger.
+  const outboxByConv = useOutboxByConversation();
 
   const linkBase = actingAs ? `/agents/${actingAs}/chat` : '/chat';
   // Dissolving is irreversible — we gate it behind an AlertDialog driven by
@@ -201,10 +239,31 @@ export function ConversationListPane() {
           </div>
         ) : (
           <ul className="px-1.5 py-1.5">
-            {data.conversations.map((conv) => {
+            {sortWithPending(data.conversations, outboxByConv).map((conv) => {
               const active = conv.id === conversationId;
               const muted = !!conv.muted_until && new Date(conv.muted_until) > new Date();
               const canDissolve = conv.type === 'group' && conv.my_role === 'owner';
+              // Direct-peer retirement: fade the whole row's text so a
+              // scan of the list surfaces "this contact is gone" without
+              // touching the historical display name or preview content.
+              const peerRetired = conv.type === 'direct' && !!conv.peer?.deleted_at;
+              const pending = outboxByConv.get(conv.id);
+              const preview = pending
+                ? pendingPreview(pending.type, pending.payload)
+                : conv.last_event
+                  ? conversationPreview({
+                      type: conv.last_event.type,
+                      payload: conv.last_event.payload,
+                      actorId: conv.last_event.actor_id,
+                      actorName: conv.last_event.actor_name,
+                      withdrawn: !!conv.last_event.withdrawn_at,
+                      myActorId,
+                      isGroup: conv.type === 'group',
+                    })
+                  : '';
+              const rowTime = pending
+                ? new Date(pending.created_at).toISOString()
+                : conv.last_event_at;
               return (
                 <li key={conv.id} className="group/row relative">
                   <Link
@@ -215,9 +274,14 @@ export function ConversationListPane() {
                     )}
                   >
                     <ConversationAvatar conv={conv} />
-                    <div className="min-w-0 flex-1">
+                    <div className={cn('min-w-0 flex-1', peerRetired && 'text-muted-foreground')}>
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="flex min-w-0 items-center gap-1 truncate text-sm font-medium">
+                        <span
+                          className={cn(
+                            'flex min-w-0 items-center gap-1 truncate text-sm font-medium',
+                            peerRetired && 'italic',
+                          )}
+                        >
                           {conv.pinned && (
                             <Pin className="h-3 w-3 shrink-0 text-muted-foreground" />
                           )}
@@ -225,14 +289,19 @@ export function ConversationListPane() {
                           <span className="truncate">{conv.title}</span>
                         </span>
                         <span className="tabular shrink-0 text-[11px] text-muted-foreground">
-                          {formatDistanceToNowStrict(new Date(conv.last_event_at), {
+                          {formatDistanceToNowStrict(new Date(rowTime), {
                             addSuffix: false,
                           })}
                         </span>
                       </div>
                       <div className="mt-0.5 flex items-center justify-between gap-2">
-                        <span className="truncate text-xs text-muted-foreground">
-                          {conv.type === 'group' ? 'Group' : 'Direct'}
+                        <span
+                          className={cn(
+                            'truncate text-xs text-muted-foreground',
+                            !preview && 'italic opacity-60',
+                          )}
+                        >
+                          {preview || t('chat.noMessages')}
                         </span>
                         {conv.unread_count > 0 && (
                           <Badge
@@ -355,10 +424,15 @@ export function ConversationListPane() {
  *   • group with no members yet → seeded gradient, conv id as seed
  */
 function ConversationAvatar({ conv }: { conv: ConversationListItem }) {
+  const owned = useOwnedAgentIds();
   if (conv.type === 'direct') {
     const seed = conv.peer?.actor_id ?? conv.id;
+    const peerDeleted = !!conv.peer?.deleted_at;
+    const peerKind = conv.peer
+      ? agentKindFor(conv.peer.type, conv.peer.actor_id, owned)
+      : undefined;
     const avatarNode = (
-      <Avatar size="md" className="cursor-pointer">
+      <Avatar size="md" className="cursor-pointer" agent={peerKind} deleted={peerDeleted}>
         {conv.peer?.avatar_url && (
           <AvatarImage src={conv.peer.avatar_url} alt={conv.peer.display_name} />
         )}
@@ -401,6 +475,40 @@ function ConversationAvatar({ conv }: { conv: ConversationListItem }) {
       <AvatarFallback seed={conv.id}>{initialOf(conv.title)}</AvatarFallback>
     </Avatar>
   );
+}
+
+/** Fold the outbox items into a `Map<conversation_id, latestPendingItem>`.
+ *  Only the most recent pending item per conversation drives the preview —
+ *  the list row can only render one line so we pick the freshest. */
+function useOutboxByConversation(): Map<string, OutboxItem> {
+  const items = useOutboxItems();
+  const map = new Map<string, OutboxItem>();
+  for (const item of items) {
+    const existing = map.get(item.conversation_id);
+    if (!existing || item.created_at > existing.created_at) {
+      map.set(item.conversation_id, item);
+    }
+  }
+  return map;
+}
+
+/** Server returns rows ordered by `last_event_at DESC`; when a pending
+ *  outbox item exists we use `max(last_event_at, pending.created_at)` as
+ *  the effective sort key so the row bubbles to the top the moment the user
+ *  sends. Pinned rows still win — they sort above everything else. */
+function sortWithPending(
+  rows: ConversationListItem[],
+  pending: Map<string, OutboxItem>,
+): ConversationListItem[] {
+  const timeOf = (row: ConversationListItem): number => {
+    const server = new Date(row.last_event_at).getTime();
+    const out = pending.get(row.id)?.created_at;
+    return out && out > server ? out : server;
+  };
+  return [...rows].sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    return timeOf(b) - timeOf(a);
+  });
 }
 
 /** Merge a PATCH /my-settings body diff into the cached list row. We only

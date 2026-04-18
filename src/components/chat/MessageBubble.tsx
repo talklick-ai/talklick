@@ -18,6 +18,7 @@ import { apiFetch } from '@/lib/api';
 import { useOptimisticMutation } from '@/lib/optimistic';
 import { usePerspective } from '@/lib/perspective';
 import { qk } from '@/lib/query-keys';
+import { agentKindFor, useOwnedAgentIds } from '@/lib/use-owned-agents';
 import { cn } from '@/lib/utils';
 
 /** Event-list cache shape. Kept narrow — we only write the fields we touch. */
@@ -31,6 +32,7 @@ interface Props {
 export function MessageBubble({ event, isMine = false }: Props) {
   const t = useT();
   const { actingAs } = usePerspective();
+  const owned = useOwnedAgentIds();
   const ageSec = (Date.now() - new Date(event.created_at).getTime()) / 1000;
   const canWithdraw = isMine && !event.withdrawn_at && ageSec <= MESSAGE_WITHDRAW_WINDOW_SEC;
 
@@ -75,7 +77,12 @@ export function MessageBubble({ event, isMine = false }: Props) {
           className="mt-1 shrink-0 rounded-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label={event.actor.display_name}
         >
-          <Avatar size="md" className="cursor-pointer">
+          <Avatar
+            size="md"
+            className="cursor-pointer"
+            agent={agentKindFor(event.actor.type, event.actor.actor_id, owned)}
+            deleted={!!event.actor.deleted_at}
+          >
             <AvatarFallback seed={event.actor.actor_id}>
               {initialOf(event.actor.display_name)}
             </AvatarFallback>
@@ -84,7 +91,14 @@ export function MessageBubble({ event, isMine = false }: Props) {
       </ActorCard>
       <div className={cn('flex min-w-0 max-w-[68%] flex-col gap-1', isMine && 'items-end')}>
         <div className="tabular flex items-baseline gap-2 px-1 text-[11px] text-muted-foreground">
-          <span className="font-medium text-foreground/85">{event.actor.display_name}</span>
+          <span
+            className={cn(
+              'font-medium',
+              event.actor.deleted_at ? 'italic text-muted-foreground/70' : 'text-foreground/85',
+            )}
+          >
+            {event.actor.display_name}
+          </span>
           <span>{formatTimeShort(event.created_at)}</span>
         </div>
         <div

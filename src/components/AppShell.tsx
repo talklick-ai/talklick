@@ -273,7 +273,7 @@ function RailAgentItem({ agent, active }: { agent: SidebarAgent; active: boolean
  */
 function RailSectionLabel({ children }: { children: ReactNode }) {
   return (
-    <div className="whitespace-nowrap px-2 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
+    <div className="whitespace-nowrap px-2 pt-3 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground/70">
       {children}
     </div>
   );

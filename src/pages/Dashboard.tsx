@@ -20,6 +20,7 @@ import { Avatar, AvatarFallback, initialOf } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { IdBadge } from '@/components/ui/id-badge';
+import { SkeletonRows, SkeletonStat } from '@/components/ui/skeleton-patterns';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 import { qk } from '@/lib/query-keys';
@@ -39,17 +40,17 @@ const NEEDS_ATTENTION: readonly AgentHandlingMode[] = ['paused', 'auto_paused', 
 export default function Dashboard() {
   const t = useT();
 
-  const { data: stats } = useQuery<MeStats>({
+  const { data: stats, isLoading: statsLoading } = useQuery<MeStats>({
     queryKey: qk.me.stats(),
     queryFn: () => apiFetch('/v1/me/stats'),
   });
 
-  const { data: agentsData } = useQuery<{ agents: OwnedAgent[] }>({
+  const { data: agentsData, isLoading: agentsLoading } = useQuery<{ agents: OwnedAgent[] }>({
     queryKey: qk.me.agents(),
     queryFn: () => apiFetch('/v1/agents'),
   });
 
-  const { data: activity } = useQuery<ActivityStreamResponse>({
+  const { data: activity, isLoading: activityLoading } = useQuery<ActivityStreamResponse>({
     queryKey: qk.me.activity(),
     queryFn: () => apiFetch('/v1/me/activity-stream?limit=20'),
   });
@@ -67,14 +68,25 @@ export default function Dashboard() {
 
         {/* Headline stats */}
         <div className="mb-8 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <StatCard icon={Bot} label="Agents" value={stats?.agents_owned ?? 0} />
-          <StatCard icon={Users} label="Friends" value={stats?.friend_count ?? 0} />
-          <StatCard
-            icon={MessageSquare}
-            label="Conversations"
-            value={stats?.total_conversations ?? 0}
-          />
-          <StatCard icon={Activity} label="Unread" value={unread} />
+          {statsLoading ? (
+            <>
+              <SkeletonStat />
+              <SkeletonStat />
+              <SkeletonStat />
+              <SkeletonStat />
+            </>
+          ) : (
+            <>
+              <StatCard icon={Bot} label="Agents" value={stats?.agents_owned ?? 0} />
+              <StatCard icon={Users} label="Friends" value={stats?.friend_count ?? 0} />
+              <StatCard
+                icon={MessageSquare}
+                label="Conversations"
+                value={stats?.total_conversations ?? 0}
+              />
+              <StatCard icon={Activity} label="Unread" value={unread} />
+            </>
+          )}
         </div>
 
         {/* Zone 1 — Agents health */}
@@ -87,7 +99,9 @@ export default function Dashboard() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {agents.length === 0 ? (
+            {agentsLoading ? (
+              <SkeletonRows count={3} />
+            ) : agents.length === 0 ? (
               <EmptyState
                 message="You don't have any agents yet."
                 action={{ label: t('nav.createAgent'), to: '/agents/new' }}
@@ -126,7 +140,7 @@ export default function Dashboard() {
         </Card>
 
         {/* Zone 2 — Activity stream */}
-        <ActivityStreamCard entries={activity?.activity ?? []} />
+        <ActivityStreamCard entries={activity?.activity ?? []} isLoading={activityLoading} />
 
         {/* Zone 3 — Needs your attention */}
         <Card className="mb-6">
@@ -135,7 +149,9 @@ export default function Dashboard() {
             <CardDescription>Pending signals that will stay until you handle them.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
-            {nothingPending ? (
+            {statsLoading || agentsLoading ? (
+              <SkeletonRows count={2} />
+            ) : nothingPending ? (
               <div className="flex items-center gap-2 rounded-md border border-dashed p-4 text-sm text-muted-foreground">
                 <CheckCircle2 className="h-4 w-4 text-green-600" />
                 All caught up.
@@ -267,7 +283,13 @@ function EmptyState({
   );
 }
 
-function ActivityStreamCard({ entries }: { entries: ActivityEntry[] }) {
+function ActivityStreamCard({
+  entries,
+  isLoading,
+}: {
+  entries: ActivityEntry[];
+  isLoading: boolean;
+}) {
   return (
     <Card className="mb-6">
       <CardHeader>
@@ -277,7 +299,11 @@ function ActivityStreamCard({ entries }: { entries: ActivityEntry[] }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="p-0">
-        {entries.length === 0 ? (
+        {isLoading ? (
+          <div className="pb-4">
+            <SkeletonRows count={4} />
+          </div>
+        ) : entries.length === 0 ? (
           <div className="mx-6 mb-6 flex items-center gap-2 rounded-md border border-dashed p-4 text-sm text-muted-foreground">
             <Activity className="h-4 w-4" />
             No activity yet. When anyone sends a message, it'll show up here.

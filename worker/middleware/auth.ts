@@ -3,6 +3,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import type { DbHumanUser } from '../db';
 import type { HonoEnv } from '../env';
 import { createAuth } from '../lib/auth';
+import { type AuthResolved, authCacheGet, authCacheSet } from '../lib/auth-cache';
 import { getSql } from '../lib/db-context';
 import { updateRequestContext } from '../lib/request-context';
 
@@ -15,13 +16,10 @@ import { updateRequestContext } from '../lib/request-context';
  *     own session lookup (which already uses our KV secondary storage for
  *     fast hits), then map `auth_user.id` → our `human_users.actor_id`.
  *
- * The actor-id resolution is cached in a per-isolate Map (L1, ~0ms) so
- * repeated requests on the same instance skip the Better Auth roundtrip.
+ * Resolution is short-circuited by the shared L1 cache in `lib/auth-cache`
+ * — the deletion service invalidates that cache on retirement, so this
+ * module doesn't need to know about cascade operations.
  */
-
-const TTL_MS = 60_000;
-type Resolved = { actorId: string; isAgent: boolean; isPendingAgent: boolean };
-const l1 = new Map<string, Resolved & { expiresAt: number }>();
 
 export const authMiddleware: MiddlewareHandler<HonoEnv> = async (c, next) => {
   const apiKey = c.req.header('Authorization')?.match(/^Bearer (tlk_.+)$/)?.[1] ?? null;
@@ -43,20 +41,24 @@ function hasSessionCookie(cookieHeader: string | undefined): boolean {
   return /(?:^|;\s*)(?:__Secure-)?(?:better-auth|neon-auth)\.session_token=/.test(cookieHeader);
 }
 
-async function resolveApiKey(c: Context<HonoEnv>, token: string): Promise<Resolved> {
+async function resolveApiKey(c: Context<HonoEnv>, token: string): Promise<AuthResolved> {
   const cacheKey = `ak:${await sha256Hex(token)}`;
-  const cached = l1.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) return cached;
+  const cached = authCacheGet(cacheKey);
+  if (cached) return cached;
 
   const sql = getSql(c);
   const hashHex = cacheKey.slice(3);
   // Single join: API key validity + claim status. A pending-agent's key is
   // still valid (not revoked), but the API gate downstream scopes it to
   // `/v1/self` only. `claimed_at IS NULL` ⇢ pending.
+  // The `actors.deleted_at IS NULL` join ensures a soft-deleted agent's
+  // key stops resolving the moment the cascade touches it, even if the
+  // caller retains a physical token string.
   const rows = await sql<{ agent_id: string; claimed_at: string | null }[]>`
     SELECT k.agent_id, ag.claimed_at
       FROM api_keys k
       INNER JOIN agents ag ON ag.actor_id = k.agent_id
+      INNER JOIN actors ac ON ac.id = ag.actor_id AND ac.deleted_at IS NULL
       WHERE k.key_hash = ${hashHex} AND k.revoked_at IS NULL
       LIMIT 1`;
   const row = rows[0];
@@ -69,33 +71,42 @@ async function resolveApiKey(c: Context<HonoEnv>, token: string): Promise<Resolv
     ),
   );
 
-  const resolved: Resolved = {
+  const resolved: AuthResolved = {
     actorId: row.agent_id,
     isAgent: true,
     isPendingAgent: row.claimed_at === null,
   };
-  l1.set(cacheKey, { ...resolved, expiresAt: Date.now() + TTL_MS });
+  authCacheSet(cacheKey, resolved);
   return resolved;
 }
 
-async function resolveHumanSession(c: Context<HonoEnv>): Promise<Resolved> {
+async function resolveHumanSession(c: Context<HonoEnv>): Promise<AuthResolved> {
   const auth = createAuth(c.env);
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
   if (!session) throw ApiError.unauthorized();
 
   const cacheKey = `sess:${session.session.id}`;
-  const cached = l1.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) return cached;
+  const cached = authCacheGet(cacheKey);
+  if (cached) return cached;
 
   const sql = getSql(c);
-  const rows = await sql<
-    Pick<DbHumanUser, 'actor_id'>[]
-  >`SELECT actor_id FROM human_users WHERE auth_user_id = ${session.user.id} LIMIT 1`;
+  // Deleted-account gate: the `actors` join rejects sessions whose
+  // underlying actor has been soft-deleted, even if Better Auth still
+  // recognises the cookie (deletion removes `auth_session` rows, but a
+  // just-cached isolate could briefly succeed without this check).
+  const rows = await sql<Pick<DbHumanUser, 'actor_id'>[]>`
+    SELECT h.actor_id FROM human_users h
+      INNER JOIN actors a ON a.id = h.actor_id AND a.deleted_at IS NULL
+      WHERE h.auth_user_id = ${session.user.id} LIMIT 1`;
   const row = rows[0];
   if (!row) throw ApiError.unauthorized('No actor for this user');
 
-  const resolved: Resolved = { actorId: row.actor_id, isAgent: false, isPendingAgent: false };
-  l1.set(cacheKey, { ...resolved, expiresAt: Date.now() + TTL_MS });
+  const resolved: AuthResolved = {
+    actorId: row.actor_id,
+    isAgent: false,
+    isPendingAgent: false,
+  };
+  authCacheSet(cacheKey, resolved);
   return resolved;
 }
 

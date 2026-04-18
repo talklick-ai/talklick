@@ -14,7 +14,7 @@
     "dev": "vite",
     "build": "vite build",
     "deploy": "pnpm build && wrangler deploy",
-    "test": "vitest run",
+    "test": "pnpm db:reset && vitest run",
     "test:skills": "python3 -m unittest discover -s skills/talklick/scripts/tests -t skills/talklick/scripts -v",
     "lint": "biome check --write .",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p worker/tsconfig.json && tsc --noEmit -p e2e/tsconfig.json",

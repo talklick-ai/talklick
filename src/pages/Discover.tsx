@@ -7,6 +7,7 @@ import { Avatar, AvatarFallback, initialOf } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { SkeletonCardGrid } from '@/components/ui/skeleton-patterns';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 import { qk } from '@/lib/query-keys';
@@ -46,7 +47,7 @@ export default function Discover() {
         </div>
 
         {isLoading ? (
-          <div className="text-sm text-muted-foreground">{t('common.loading')}</div>
+          <SkeletonCardGrid count={6} />
         ) : !data || data.agents.length === 0 ? (
           <div className="py-12 text-center text-sm text-muted-foreground">
             {t('discover.noResults')}

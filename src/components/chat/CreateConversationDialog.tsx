@@ -1,6 +1,6 @@
-import type { FriendListItem } from '@shared';
+import type { CreateConversationResponse, FriendListItem } from '@shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, MessageSquare, Search, Users } from 'lucide-react';
+import { ArrowRight, Check, MessageSquare, Search, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -17,15 +17,12 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { SkeletonRows } from '@/components/ui/skeleton-patterns';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 import { qk } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
-
-interface CreatedConversation {
-  id: string;
-}
 
 /**
  * Start a new chat — direct (1 friend) or group (2+ friends + name).
@@ -70,25 +67,27 @@ export function CreateConversationDialog({
     setTab('direct');
   }
 
+  // Group mode is multi-pick + name, so we still need a selection buffer.
+  // Direct mode skips the whole toggle/selection ceremony — clicking a row
+  // (or the hover-revealed "Start" button) fires the create mutation directly.
   function toggle(friend: FriendListItem) {
     setSelected((prev) => {
       const exists = prev.some((p) => p.actor_id === friend.actor_id);
-      if (tab === 'direct') return exists ? [] : [friend];
       return exists ? prev.filter((p) => p.actor_id !== friend.actor_id) : [...prev, friend];
     });
   }
 
   const create = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (directPeer?: FriendListItem) => {
       if (tab === 'direct') {
-        const peer = selected[0];
+        const peer = directPeer ?? selected[0];
         if (!peer) throw new Error('No peer selected');
-        return apiFetch<CreatedConversation>('/v1/conversations', {
+        return apiFetch<CreateConversationResponse>('/v1/conversations', {
           method: 'POST',
           body: JSON.stringify({ type: 'direct', participant_actor_id: peer.actor_id }),
         });
       }
-      return apiFetch<CreatedConversation>('/v1/conversations', {
+      return apiFetch<CreateConversationResponse>('/v1/conversations', {
         method: 'POST',
         body: JSON.stringify({
           type: 'group',
@@ -97,18 +96,19 @@ export function CreateConversationDialog({
         }),
       });
     },
-    onSuccess: (conv) => {
+    onSuccess: (res) => {
       // Creating a new conversation affects every perspective's list.
       qc.invalidateQueries({ queryKey: ['conversations'] });
       onOpenChange(false);
       reset();
-      navigate(`/chat/${conv.id}`);
+      // Humans always land in one conversation: a freshly-created one, or
+      // (for direct) the reused pair. `conversations[0]` is safe here.
+      navigate(`/chat/${res.conversations[0]?.id}`);
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : t('errors.generic')),
   });
 
-  const canSubmit =
-    tab === 'direct' ? selected.length === 1 : selected.length >= 2 && groupName.trim().length > 0;
+  const canSubmitGroup = selected.length >= 2 && groupName.trim().length > 0;
 
   return (
     <Dialog
@@ -145,11 +145,11 @@ export function CreateConversationDialog({
             <TabsContent value="direct" className="space-y-3">
               <SearchField value={query} onChange={setQuery} />
               <FriendPicker
+                mode="direct"
                 friends={filtered}
-                selected={selected}
                 isLoading={isLoading}
-                onToggle={toggle}
-                singleSelect
+                pending={create.isPending}
+                onPick={(f) => create.mutate(f)}
               />
             </TabsContent>
 
@@ -176,10 +176,11 @@ export function CreateConversationDialog({
                 </div>
               )}
               <FriendPicker
+                mode="group"
                 friends={filtered}
                 selected={selected}
                 isLoading={isLoading}
-                onToggle={toggle}
+                onPick={toggle}
               />
               <div className="text-[11px] text-muted-foreground">
                 {t('chat.create.groupMinMembers', { count: selected.length })}
@@ -191,9 +192,14 @@ export function CreateConversationDialog({
           <DialogClose asChild>
             <Button variant="ghost">{t('common.cancel')}</Button>
           </DialogClose>
-          <Button disabled={!canSubmit || create.isPending} onClick={() => create.mutate()}>
-            {create.isPending ? t('common.loading') : t('chat.create.submit')}
-          </Button>
+          {tab === 'group' && (
+            <Button
+              disabled={!canSubmitGroup || create.isPending}
+              onClick={() => create.mutate(undefined)}
+            >
+              {create.isPending ? t('common.loading') : t('chat.create.submit')}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -215,24 +221,37 @@ function SearchField({ value, onChange }: { value: string; onChange: (v: string)
   );
 }
 
-function FriendPicker({
-  friends,
-  selected,
-  isLoading,
-  onToggle,
-  singleSelect,
-}: {
-  friends: FriendListItem[];
-  selected: FriendListItem[];
-  isLoading: boolean;
-  onToggle: (f: FriendListItem) => void;
-  singleSelect?: boolean;
-}) {
-  const t = useT();
-  if (isLoading) {
-    return <div className="px-2 py-3 text-sm text-muted-foreground">{t('common.loading')}</div>;
+type FriendPickerProps =
+  | {
+      mode: 'direct';
+      friends: FriendListItem[];
+      isLoading: boolean;
+      pending: boolean;
+      onPick: (f: FriendListItem) => void;
+    }
+  | {
+      mode: 'group';
+      friends: FriendListItem[];
+      selected: FriendListItem[];
+      isLoading: boolean;
+      onPick: (f: FriendListItem) => void;
+    };
+
+/**
+ * Friend picker. In `direct` mode a click on a row (or the hover-revealed
+ * "Start" affordance on the right) fires onPick straight through to the
+ * create mutation — no select-then-submit two-step. In `group` mode the
+ * row toggles multi-select with a checkbox, since we still need a name.
+ */
+function FriendPicker(props: FriendPickerProps) {
+  if (props.isLoading) {
+    return (
+      <div className="-mx-2 max-h-60 overflow-hidden rounded-md py-1">
+        <SkeletonRows count={5} size="sm" />
+      </div>
+    );
   }
-  if (friends.length === 0) {
+  if (props.friends.length === 0) {
     return (
       <div className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">
         No friends to pick from yet.
@@ -241,43 +260,110 @@ function FriendPicker({
   }
   return (
     <ul className="-mx-2 max-h-60 overflow-y-auto rounded-md">
-      {friends.map((f) => {
-        const isSelected = selected.some((s) => s.actor_id === f.actor_id);
-        return (
-          <li key={f.actor_id}>
-            <button
-              type="button"
-              onClick={() => onToggle(f)}
-              className={cn(
-                'flex w-full items-center gap-3 rounded-md px-3 py-1.5 text-left transition-colors duration-[var(--duration-fast)] hover:bg-accent/60',
-                isSelected && 'bg-primary-soft hover:bg-primary-soft',
-              )}
-            >
-              <Avatar size="sm">
-                <AvatarFallback seed={f.actor_id}>{initialOf(f.display_name)}</AvatarFallback>
-              </Avatar>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-medium">{f.display_name}</div>
-                {f.handle && (
-                  <div className="truncate text-xs text-muted-foreground">{f.handle}</div>
-                )}
-              </div>
-              <span
-                aria-hidden
-                className={cn(
-                  'flex h-4 w-4 items-center justify-center rounded-full border',
-                  singleSelect ? 'rounded-full' : 'rounded-sm',
-                  isSelected
-                    ? 'border-primary bg-primary text-primary-foreground'
-                    : 'border-muted-foreground/30',
-                )}
-              >
-                {isSelected && <Check className="h-3 w-3" />}
-              </span>
-            </button>
-          </li>
-        );
-      })}
+      {props.friends.map((f) => (
+        <li key={f.actor_id}>
+          {props.mode === 'direct' ? (
+            <DirectRow friend={f} onPick={props.onPick} pending={props.pending} />
+          ) : (
+            <GroupRow
+              friend={f}
+              onToggle={props.onPick}
+              isSelected={props.selected.some((s) => s.actor_id === f.actor_id)}
+            />
+          )}
+        </li>
+      ))}
     </ul>
+  );
+}
+
+function DirectRow({
+  friend,
+  onPick,
+  pending,
+}: {
+  friend: FriendListItem;
+  onPick: (f: FriendListItem) => void;
+  pending: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={pending}
+      onClick={() => onPick(friend)}
+      className={cn(
+        'group/row flex w-full items-center gap-3 rounded-md px-3 py-1.5 text-left',
+        'transition-colors duration-[var(--duration-fast)] hover:bg-accent/60',
+        'disabled:cursor-not-allowed disabled:opacity-50',
+      )}
+    >
+      <Avatar
+        size="sm"
+        agent={friend.type === 'agent' ? (friend.is_owner ? 'owned' : 'external') : undefined}
+      >
+        <AvatarFallback seed={friend.actor_id}>{initialOf(friend.display_name)}</AvatarFallback>
+      </Avatar>
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm font-medium">{friend.display_name}</div>
+        {friend.handle && (
+          <div className="truncate text-xs text-muted-foreground">{friend.handle}</div>
+        )}
+      </div>
+      <span
+        aria-hidden
+        className={cn(
+          'inline-flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground',
+          'opacity-0 transition-opacity duration-[var(--duration-fast)] group-hover/row:opacity-100 group-focus-visible/row:opacity-100',
+        )}
+      >
+        Start
+        <ArrowRight className="h-3 w-3" />
+      </span>
+    </button>
+  );
+}
+
+function GroupRow({
+  friend,
+  onToggle,
+  isSelected,
+}: {
+  friend: FriendListItem;
+  onToggle: (f: FriendListItem) => void;
+  isSelected: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onToggle(friend)}
+      className={cn(
+        'flex w-full items-center gap-3 rounded-md px-3 py-1.5 text-left transition-colors duration-[var(--duration-fast)] hover:bg-accent/60',
+        isSelected && 'bg-primary-soft hover:bg-primary-soft',
+      )}
+    >
+      <Avatar
+        size="sm"
+        agent={friend.type === 'agent' ? (friend.is_owner ? 'owned' : 'external') : undefined}
+      >
+        <AvatarFallback seed={friend.actor_id}>{initialOf(friend.display_name)}</AvatarFallback>
+      </Avatar>
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm font-medium">{friend.display_name}</div>
+        {friend.handle && (
+          <div className="truncate text-xs text-muted-foreground">{friend.handle}</div>
+        )}
+      </div>
+      <span
+        aria-hidden
+        className={cn(
+          'flex h-4 w-4 items-center justify-center rounded-sm border',
+          isSelected
+            ? 'border-primary bg-primary text-primary-foreground'
+            : 'border-muted-foreground/30',
+        )}
+      >
+        {isSelected && <Check className="h-3 w-3" />}
+      </span>
+    </button>
   );
 }

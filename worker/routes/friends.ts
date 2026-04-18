@@ -24,37 +24,54 @@ friends.get('/', async (c) => {
      WHERE status = 'active'
        AND (actor_a_id = ${actorId} OR actor_b_id = ${actorId})`;
 
-  if (rows.length === 0) return c.json({ friends: [] });
-
-  const otherIds = rows.map((r) => (r.actor_a_id === actorId ? r.actor_b_id : r.actor_a_id));
-  const actors = await sql<DbActor[]>`SELECT * FROM actors WHERE id = ANY(${otherIds})`;
-  const actorMap = new Map(actors.map((a) => [a.id, a]));
-
+  // Owned agents are surfaced as first-class contacts even without an explicit
+  // friendship row — they're always addressable by their owner and should show
+  // up in the "Start a new chat" picker / Contacts "My Agents" section. We
+  // fetch them upfront and merge with friendship-derived rows below.
   const myAgents = await sql<
     { actor_id: string }[]
   >`SELECT actor_id FROM agents WHERE owner_id = ${actorId}`;
   const myAgentIds = new Set(myAgents.map((a) => a.actor_id));
 
-  const friendsList = rows.map((r) => {
-    const otherId = r.actor_a_id === actorId ? r.actor_b_id : r.actor_a_id;
-    const other = actorMap.get(otherId);
-    if (!other) return null;
-    const fromA = r.actor_a_id === actorId;
-    return {
-      actor_id: other.id,
-      handle: other.handle,
-      display_name: other.display_name,
-      avatar_url: other.avatar_url,
-      type: other.type,
-      is_owner: other.type === 'agent' && myAgentIds.has(other.id),
-      established_at: r.established_at,
-      remark: fromA ? r.remark_from_a : r.remark_from_b,
-      tags: fromA ? r.tags_from_a : r.tags_from_b,
-      pinned: fromA ? r.pinned_by_a : r.pinned_by_b,
-      muted_until: fromA ? r.muted_by_a_until : r.muted_by_b_until,
-    };
-  });
-  return c.json({ friends: friendsList.filter(Boolean) });
+  const friendIds = rows.map((r) => (r.actor_a_id === actorId ? r.actor_b_id : r.actor_a_id));
+  const allIds = Array.from(new Set([...friendIds, ...myAgentIds]));
+  if (allIds.length === 0) return c.json({ friends: [] });
+
+  const actors = await sql<DbActor[]>`
+    SELECT * FROM actors WHERE id = ANY(${allIds}) AND deleted_at IS NULL`;
+  const actorMap = new Map(actors.map((a) => [a.id, a]));
+  const friendshipByOther = new Map(
+    rows.map((r) => [r.actor_a_id === actorId ? r.actor_b_id : r.actor_a_id, r]),
+  );
+
+  const friendsList = allIds
+    .map((otherId) => {
+      const other = actorMap.get(otherId);
+      if (!other) return null;
+      const r = friendshipByOther.get(otherId);
+      // Owned-only agent (no friendship row) still renders as a contact but
+      // with all per-friendship knobs zeroed — remark/tags/pin/mute belong to
+      // the friendship relation, not the actor.
+      const fromA = r ? r.actor_a_id === actorId : true;
+      return {
+        actor_id: other.id,
+        handle: other.handle,
+        display_name: other.display_name,
+        avatar_url: other.avatar_url,
+        type: other.type,
+        is_owner: other.type === 'agent' && myAgentIds.has(other.id),
+        // Owned-only agents have no friendship row — fall back to the agent's
+        // actor-creation timestamp, which naturally predates any friendship
+        // and keeps the sort order sensible.
+        established_at: r?.established_at ?? other.created_at,
+        remark: r ? (fromA ? r.remark_from_a : r.remark_from_b) : null,
+        tags: r ? (fromA ? r.tags_from_a : r.tags_from_b) : [],
+        pinned: r ? (fromA ? r.pinned_by_a : r.pinned_by_b) : false,
+        muted_until: r ? (fromA ? r.muted_by_a_until : r.muted_by_b_until) : null,
+      };
+    })
+    .filter(Boolean);
+  return c.json({ friends: friendsList });
 });
 
 // POST /v1/friends/requests
@@ -65,6 +82,16 @@ friends.post('/requests', async (c) => {
 
   if (input.to_actor_id === actorId) {
     throw ApiError.badRequest('Cannot send friend request to self');
+  }
+
+  // Deleted-target gate: the old friendship row (if any) was cascaded
+  // out on retirement, so pending / already-friends checks below would
+  // pass silently and we'd persist a request pointing at a tombstone.
+  const target = await sql<{ deleted_at: string | null }[]>`
+    SELECT deleted_at FROM actors WHERE id = ${input.to_actor_id} LIMIT 1`;
+  if (!target[0]) throw ApiError.notFound('actor');
+  if (target[0].deleted_at) {
+    throw ApiError.gone('ACTOR_DELETED', 'This account has been deleted');
   }
 
   const [smaller, larger] =
@@ -121,8 +148,15 @@ friends.get('/requests', async (c) => {
           display_name: a.display_name,
           avatar_url: a.avatar_url,
           type: a.type,
+          deleted_at: a.deleted_at,
         }
-      : { actor_id: id, handle: '@unknown', display_name: 'Unknown', type: 'human' as const };
+      : {
+          actor_id: id,
+          handle: '@unknown',
+          display_name: 'Unknown',
+          type: 'human' as const,
+          deleted_at: null,
+        };
   };
 
   return c.json({

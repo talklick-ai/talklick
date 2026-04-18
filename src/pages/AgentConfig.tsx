@@ -25,6 +25,7 @@ import { CopyButton } from '@/components/ui/copy-button';
 import { IdBadge } from '@/components/ui/id-badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SkeletonDetail } from '@/components/ui/skeleton-patterns';
 import { TagInput } from '@/components/ui/tag-input';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
@@ -135,7 +136,13 @@ export default function AgentConfig() {
   });
 
   if (isLoading || !data) {
-    return <div className="p-8 text-sm text-muted-foreground">{t('common.loading')}</div>;
+    return (
+      <div className="flex h-full flex-col">
+        <div className="mx-auto w-full max-w-2xl">
+          <SkeletonDetail />
+        </div>
+      </div>
+    );
   }
 
   return (

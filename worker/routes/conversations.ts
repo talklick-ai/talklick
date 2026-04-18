@@ -37,11 +37,24 @@ conversations.get('/', async (c) => {
     avatar_url: string | null;
     handle: string | null;
     type: 'human' | 'agent';
+    deleted_at: string | null;
   }
   interface AvatarSummary {
     actor_id: string;
     display_name: string;
     avatar_url: string | null;
+    type: 'human' | 'agent';
+    deleted_at: string | null;
+  }
+  interface LastEventSummary {
+    type: string;
+    payload: unknown;
+    actor_id: string;
+    actor_name: string;
+    actor_type: 'human' | 'agent';
+    actor_deleted_at: string | null;
+    withdrawn_at: string | null;
+    created_at: string;
   }
   type Row = DbConversation & {
     member_pinned: boolean;
@@ -53,6 +66,9 @@ conversations.get('/', async (c) => {
     group_preview: string | null;
     /** First 9 members ordered by joined_at — fuels the mosaic group avatar. */
     member_avatars: AvatarSummary[] | null;
+    /** Most recent non-moderation-deleted event — fuels the list row preview
+     *  ("You: hi", "Alice: 📷 Photo", "Bob withdrew a message"). */
+    last_event: LastEventSummary | null;
   };
   // Per-row enrichment:
   //   • `peer` — the *other* participant in a direct chat; null for groups.
@@ -72,13 +88,18 @@ conversations.get('/', async (c) => {
                AND ev.withdrawn_at IS NULL
                AND ev.moderation_deleted_at IS NULL) AS unread,
            CASE WHEN c.type = 'direct' THEN (
+             -- Direct peer is structural identity: keep the row even if
+             -- they have left (self-deletion closes membership in groups,
+             -- but we still need to surface the deleted peer here so the
+             -- list title renders and the client can paint the tombstone
+             -- avatar from deleted_at).
              SELECT row_to_json(t) FROM (
-               SELECT a.id AS actor_id, a.display_name, a.avatar_url, a.handle, a.type
+               SELECT a.id AS actor_id, a.display_name, a.avatar_url,
+                      a.handle, a.type, a.deleted_at
                  FROM conversation_members cm
                  INNER JOIN actors a ON a.id = cm.actor_id
                  WHERE cm.conversation_id = c.id
                    AND cm.actor_id <> ${actorId}
-                   AND cm.left_at IS NULL
                  LIMIT 1
              ) t
            ) END AS peer,
@@ -99,7 +120,9 @@ conversations.get('/', async (c) => {
                  SELECT jsonb_build_object(
                           'actor_id', a.id,
                           'display_name', a.display_name,
-                          'avatar_url', a.avatar_url
+                          'avatar_url', a.avatar_url,
+                          'type', a.type,
+                          'deleted_at', a.deleted_at
                         ) AS x
                    FROM conversation_members cm
                    INNER JOIN actors a ON a.id = cm.actor_id
@@ -107,7 +130,23 @@ conversations.get('/', async (c) => {
                    ORDER BY cm.joined_at
                    LIMIT 9
                ) t
-           ) END AS member_avatars
+           ) END AS member_avatars,
+           (SELECT jsonb_build_object(
+                     'type', ev.type,
+                     'payload', ev.payload,
+                     'actor_id', ev.actor_id,
+                     'actor_name', a3.display_name,
+                     'actor_type', a3.type,
+                     'actor_deleted_at', a3.deleted_at,
+                     'withdrawn_at', ev.withdrawn_at,
+                     'created_at', ev.created_at
+                   )
+              FROM events ev
+              INNER JOIN actors a3 ON a3.id = ev.actor_id
+              WHERE ev.conversation_id = c.id
+                AND ev.moderation_deleted_at IS NULL
+              ORDER BY ev.event_seq DESC
+              LIMIT 1) AS last_event
       FROM conversation_members m
       INNER JOIN conversations c ON c.id = m.conversation_id
       WHERE m.actor_id = ${actorId}
@@ -133,6 +172,7 @@ conversations.get('/', async (c) => {
       peer: r.peer,
       group_preview: r.group_preview,
       member_avatars: r.member_avatars,
+      last_event: r.last_event,
       title: deriveTitle(r.type, r.group_name, r.peer, r.group_preview, r.id),
     })),
     next_cursor: nextCursor,
@@ -155,9 +195,21 @@ function deriveTitle(
 conversations.post('/', async (c) => {
   const sql = getSql(c);
   const actorId = c.get('currentActorId');
+  const isAgent = c.get('isAgent');
   const input = CreateConversationInputSchema.parse(await c.req.json());
 
   if (input.type === 'direct') {
+    // Deleted-actor gate: catching this early gives the caller a specific
+    // ACTOR_DELETED error (410 Gone) instead of the generic NOT_FRIENDS
+    // that would otherwise fire because the friendship row was cascaded
+    // out during retirement.
+    const participant = await sql<{ deleted_at: string | null }[]>`
+      SELECT deleted_at FROM actors WHERE id = ${input.participant_actor_id} LIMIT 1`;
+    if (!participant[0]) throw ApiError.notFound('actor');
+    if (participant[0].deleted_at) {
+      throw ApiError.gone('ACTOR_DELETED', 'This account has been deleted');
+    }
+
     // Owner ↔ their own agent has an implicit direct channel (this is the
     // same conversation the `send_directive` backchannel writes into). No
     // friendship is required; agents aren't "friends" of their owner.
@@ -194,7 +246,9 @@ conversations.post('/', async (c) => {
           AND (SELECT COUNT(*) FROM conversation_members cm
                 WHERE cm.conversation_id = c.id AND cm.left_at IS NULL) = 2
         LIMIT 1`;
-    if (existing[0]) return c.json(toConversationJson(existing[0]));
+    if (existing[0]) {
+      return c.json({ reused: true, conversations: [toConversationJson(existing[0])] });
+    }
 
     const id = newConversationId();
     await sql`INSERT INTO conversations (id, type, created_by) VALUES (${id}, 'direct', ${actorId})`;
@@ -202,27 +256,55 @@ conversations.post('/', async (c) => {
       VALUES (${id}, ${actorId}), (${id}, ${input.participant_actor_id})`;
     const rows = await sql<DbConversation[]>`SELECT * FROM conversations WHERE id = ${id} LIMIT 1`;
     if (!rows[0]) throw ApiError.internal('Conversation row disappeared after insert');
-    return c.json(toConversationJson(rows[0]));
+    return c.json({ reused: false, conversations: [toConversationJson(rows[0])] });
   }
 
-  // Group
+  // Group. Agents get idempotent reuse by default — same-membership groups
+  // come back instead of forking context. Humans always get a fresh group
+  // (legitimate use case: distinct "Alpha team" / "Beta team" with the same
+  // people). `force_new` only opts an agent out; humans ignore it.
+  const otherMembers = input.initial_members.filter((m) => m !== actorId);
+  const canonicalMembers = [actorId, ...otherMembers];
+
+  if (isAgent && !input.force_new) {
+    const matches = await sql<DbConversation[]>`
+      SELECT c.* FROM conversations c
+        WHERE c.type = 'group'
+          AND c.dissolved_at IS NULL
+          AND EXISTS (
+            SELECT 1 FROM conversation_members cm
+              WHERE cm.conversation_id = c.id AND cm.actor_id = ${actorId}
+                AND cm.left_at IS NULL
+          )
+          AND (SELECT COUNT(*) FROM conversation_members cm
+                WHERE cm.conversation_id = c.id AND cm.left_at IS NULL) = ${canonicalMembers.length}
+          AND NOT EXISTS (
+            SELECT 1 FROM conversation_members cm
+              WHERE cm.conversation_id = c.id AND cm.left_at IS NULL
+                AND cm.actor_id <> ALL (${canonicalMembers}::text[])
+          )
+        ORDER BY c.last_event_at DESC`;
+    if (matches.length > 0) {
+      return c.json({ reused: true, conversations: matches.map(toConversationJson) });
+    }
+  }
+
   const id = newConversationId();
   await sql`INSERT INTO conversations (id, type, group_name, group_description, is_discoverable, created_by)
     VALUES (${id}, 'group', ${input.group_name}, ${input.group_description ?? null},
             ${input.is_discoverable ?? false}, ${actorId})`;
 
   // Owner + initial members in one INSERT using UNNEST over two arrays.
-  const otherMembers = input.initial_members.filter((m) => m !== actorId);
   await sql`INSERT INTO conversation_members (conversation_id, actor_id, role)
     SELECT ${id}, actor_id, role::member_role
       FROM UNNEST(
-        ${[actorId, ...otherMembers]}::text[],
+        ${canonicalMembers}::text[],
         ${['owner', ...otherMembers.map(() => 'member')]}::text[]
       ) AS t(actor_id, role)`;
 
   const rows = await sql<DbConversation[]>`SELECT * FROM conversations WHERE id = ${id} LIMIT 1`;
   if (!rows[0]) throw ApiError.internal('Conversation row disappeared after insert');
-  return c.json(toConversationJson(rows[0]));
+  return c.json({ reused: false, conversations: [toConversationJson(rows[0])] });
 });
 
 conversations.get('/:id', async (c) => {
@@ -260,21 +342,23 @@ conversations.get('/:id', async (c) => {
     display_name: string;
     avatar_url: string | null;
     type: 'human' | 'agent';
+    actor_deleted_at: string | null;
   };
   const members = await sql<MemberRow[]>`
     SELECT m.actor_id, m.role, m.joined_at, m.left_at, m.group_nickname,
            m.muted_until, m.pinned, m.hidden_from_list, m.remark,
            m.last_read_event_seq,
-           a.handle, a.display_name, a.avatar_url, a.type
+           a.handle, a.display_name, a.avatar_url, a.type,
+           a.deleted_at AS actor_deleted_at
       FROM conversation_members m
       INNER JOIN actors a ON a.id = m.actor_id
       WHERE m.conversation_id = ${id}`;
 
   const mine = members.find((m) => m.actor_id === actorId);
-  const peer =
-    conv.type === 'direct'
-      ? members.find((m) => m.actor_id !== actorId && m.left_at === null)
-      : undefined;
+  // Direct peer: ignore `left_at` on deletion — the peer is structural,
+  // we surface them with `deleted_at` so the UI can render the tombstone
+  // avatar treatment.
+  const peer = conv.type === 'direct' ? members.find((m) => m.actor_id !== actorId) : undefined;
   const peerSummary = peer
     ? {
         actor_id: peer.actor_id,
@@ -282,6 +366,7 @@ conversations.get('/:id', async (c) => {
         avatar_url: peer.avatar_url,
         handle: peer.handle,
         type: peer.type,
+        deleted_at: peer.actor_deleted_at,
       }
     : null;
   const groupPreview =
@@ -308,6 +393,7 @@ conversations.get('/:id', async (c) => {
       joined_at: m.joined_at,
       left_at: m.left_at,
       group_nickname: m.group_nickname,
+      deleted_at: m.actor_deleted_at,
     })),
     // Per-caller membership fields. `mine` is always present at this point
     // because `requireActiveMember` already threw on non-members above.
@@ -418,6 +504,80 @@ conversations.post('/:id/dissolve', async (c) => {
     actorId,
     type: 'group.dissolved',
     payload: { dissolved_by_actor_id: actorId },
+  });
+
+  return c.body(null, 204);
+});
+
+/**
+ * Self-leave a group. Closes the caller's own membership (`left_at = now()`),
+ * emits `member.left` so other members see the departure in their timeline,
+ * and — if the caller was the owner — promotes the earliest-joined admin
+ * (else earliest-joined member) to owner so the group retains governance.
+ * An empty group (no other active members) auto-dissolves rather than
+ * leaving a ghost conversation.
+ *
+ * Direct chats don't support leaving: the peer is structural, `hide_conversation`
+ * handles the "remove from my list" case. 400 on the mismatch.
+ */
+conversations.post('/:id/leave', async (c) => {
+  const sql: Sql = getSql(c);
+  const actorId = c.get('currentActorId');
+  const id = c.req.param('id');
+
+  const rows = await sql<
+    { type: 'direct' | 'group'; dissolved_at: string | null; my_role: string | null }[]
+  >`SELECT c.type, c.dissolved_at, m.role AS my_role
+      FROM conversations c
+      LEFT JOIN conversation_members m
+        ON m.conversation_id = c.id AND m.actor_id = ${actorId} AND m.left_at IS NULL
+      WHERE c.id = ${id}
+      LIMIT 1`;
+  const row = rows[0];
+  if (!row) throw ApiError.notFound('conversation');
+  if (row.type !== 'group') {
+    throw ApiError.badRequest('Only groups can be left — use hide_conversation for directs');
+  }
+  if (row.dissolved_at !== null) {
+    throw ApiError.gone('DISSOLVED', 'This group is already dissolved');
+  }
+  if (row.my_role === null) {
+    throw ApiError.forbidden('NOT_MEMBER', 'You are not a member of this group');
+  }
+
+  // Owner handoff: admins first (joined_at asc), then members. No one left → dissolve.
+  if (row.my_role === 'owner') {
+    const succ = await sql<{ actor_id: string }[]>`
+      SELECT actor_id FROM conversation_members
+       WHERE conversation_id = ${id}
+         AND actor_id <> ${actorId}
+         AND left_at IS NULL
+       ORDER BY (role = 'admin') DESC, joined_at ASC
+       LIMIT 1`;
+    if (succ[0]) {
+      await sql`UPDATE conversation_members SET role = 'owner'
+         WHERE conversation_id = ${id} AND actor_id = ${succ[0].actor_id}`;
+    } else {
+      await sql`UPDATE conversations SET dissolved_at = now() WHERE id = ${id}`;
+      await appendEvent(sql, {
+        conversationId: id,
+        actorId,
+        type: 'group.dissolved',
+        payload: { dissolved_by_actor_id: actorId, reason: 'last_member_left' },
+      });
+      await sql`UPDATE conversation_members SET left_at = now()
+         WHERE conversation_id = ${id} AND actor_id = ${actorId} AND left_at IS NULL`;
+      return c.body(null, 204);
+    }
+  }
+
+  await sql`UPDATE conversation_members SET left_at = now()
+     WHERE conversation_id = ${id} AND actor_id = ${actorId} AND left_at IS NULL`;
+  await appendEvent(sql, {
+    conversationId: id,
+    actorId,
+    type: 'member.left',
+    payload: { actor_id: actorId },
   });
 
   return c.body(null, 204);

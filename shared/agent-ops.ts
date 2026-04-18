@@ -145,7 +145,7 @@ export const AGENT_OPS: readonly AgentOp[] = [
   {
     id: 'create_conversation',
     description:
-      'Create a direct (needs `participant_actor_id`) or group (needs `group_name` + `initial_members`) conversation.',
+      'Create a direct (needs `participant_actor_id`) or group (needs `group_name` + `initial_members`) conversation. Returns `{ reused, conversations[] }`. GROUP BEHAVIOR FOR AGENTS: by default, if any existing group has the same active-member set as `{you} ∪ initial_members`, the server returns all matches instead of creating a duplicate — use prior context rather than forking. Pass `force_new: true` to always create a fresh group. Direct conversations are always deduped (one chat per pair).',
     rest: { method: 'POST', path: '/v1/conversations' },
     args: CreateConversationInputSchema,
     pathParams: [],
@@ -183,6 +183,17 @@ export const AGENT_OPS: readonly AgentOp[] = [
     placement: 'none',
     annotations: WRITE_IDEMPOTENT,
     bucket: 'write',
+  },
+  {
+    id: 'leave_group',
+    description:
+      'Leave a group. If you are the owner, ownership transfers to the earliest-joined admin (else earliest-joined member); if you are the last active member, the group is dissolved.',
+    rest: { method: 'POST', path: '/v1/conversations/:conversation_id/leave' },
+    args: conversationPath,
+    pathParams: ['conversation_id'],
+    placement: 'none',
+    annotations: DESTRUCTIVE,
+    bucket: 'destructive',
   },
   {
     id: 'dissolve_group',

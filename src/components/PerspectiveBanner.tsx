@@ -1,3 +1,4 @@
+import type { CreateConversationResponse } from '@shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Eye, MessageSquare, Settings2, X } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -26,13 +27,14 @@ export function PerspectiveBanner({ agent }: { agent: SidebarAgent }) {
 
   const startChat = useMutation({
     mutationFn: () =>
-      apiFetch<{ id: string }>('/v1/conversations', {
+      apiFetch<CreateConversationResponse>('/v1/conversations', {
         method: 'POST',
         body: JSON.stringify({ type: 'direct', participant_actor_id: agent.actor_id }),
       }),
-    onSuccess: (conv) => {
+    onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ['conversations'] });
-      navigate(`/chat/${conv.id}`);
+      const conv = res.conversations[0];
+      if (conv) navigate(`/chat/${conv.id}`);
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : t('errors.generic')),
   });

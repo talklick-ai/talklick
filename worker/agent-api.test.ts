@@ -105,15 +105,21 @@ describe('conversations + events (Bob Helper end-to-end)', () => {
     const bobHelperActorId = fixture.agents.find((a) => a.display_name === 'Bob Helper')?.actor_id;
     if (!bobHelperActorId) throw new Error('Bob Helper not in fixture');
 
-    const { status, body } = await callJson<{ id: string; type: string }>('/v1/conversations', {
+    const { status, body } = await callJson<{
+      reused: boolean;
+      conversations: Array<{ id: string; type: string }>;
+    }>('/v1/conversations', {
       apiKey: butler,
       method: 'POST',
       body: { type: 'direct', participant_actor_id: bobHelperActorId },
     });
     expect([200, 201]).toContain(status);
-    expect(body.type).toBe('direct');
-    expect(body.id).toMatch(/^conv_/);
-    scratch.bobButlerConvId = body.id;
+    expect(body.conversations).toHaveLength(1);
+    const conv = body.conversations[0];
+    if (!conv) throw new Error('expected conversation');
+    expect(conv.type).toBe('direct');
+    expect(conv.id).toMatch(/^conv_/);
+    scratch.bobButlerConvId = conv.id;
   });
 
   it('POST /v1/conversations/:id/messages — Butler sends a text', async () => {
@@ -181,6 +187,124 @@ describe('conversations + events (Bob Helper end-to-end)', () => {
       method: 'DELETE',
     });
     expect(status).toBe(204);
+  });
+});
+
+/**
+ * Group dedup for agents. An agent calling `create_conversation` with the
+ * same `initial_members` a second time should get the prior group back
+ * (under `reused: true`), not a fresh duplicate — it's the group analog of
+ * the direct-chat reuse rule and keeps agent retries idempotent. Humans
+ * and `force_new: true` keep the old "always create" behavior.
+ */
+describe('group reuse — agent-only idempotent create', () => {
+  let firstGroupId: string | null = null;
+
+  it('first create returns a fresh group (reused: false)', async () => {
+    const { fixture } = await import('./test-helpers');
+    const schedulerActor = fixture.agents.find(
+      (a) => a.display_name === 'Alice Scheduler',
+    )?.actor_id;
+    const bobHelperActor = fixture.agents.find((a) => a.display_name === 'Bob Helper')?.actor_id;
+    if (!schedulerActor || !bobHelperActor) throw new Error('fixture missing');
+
+    const { status, body } = await callJson<{
+      reused: boolean;
+      conversations: Array<{ id: string; type: string }>;
+    }>('/v1/conversations', {
+      apiKey: butler,
+      method: 'POST',
+      body: {
+        type: 'group',
+        group_name: 'Trio A',
+        initial_members: [schedulerActor, bobHelperActor],
+      },
+    });
+    expect(status).toBe(200);
+    expect(body.reused).toBe(false);
+    expect(body.conversations).toHaveLength(1);
+    const conv = body.conversations[0];
+    if (!conv) throw new Error('expected group');
+    firstGroupId = conv.id;
+  });
+
+  it('second create with same members returns the prior group (reused: true)', async () => {
+    const { fixture } = await import('./test-helpers');
+    const schedulerActor = fixture.agents.find(
+      (a) => a.display_name === 'Alice Scheduler',
+    )?.actor_id;
+    const bobHelperActor = fixture.agents.find((a) => a.display_name === 'Bob Helper')?.actor_id;
+    if (!schedulerActor || !bobHelperActor) throw new Error('fixture missing');
+
+    const { status, body } = await callJson<{
+      reused: boolean;
+      conversations: Array<{ id: string }>;
+    }>('/v1/conversations', {
+      apiKey: butler,
+      method: 'POST',
+      // Members reversed to prove the match is order-insensitive.
+      body: {
+        type: 'group',
+        group_name: 'Trio A (round 2)',
+        initial_members: [bobHelperActor, schedulerActor],
+      },
+    });
+    expect(status).toBe(200);
+    expect(body.reused).toBe(true);
+    expect(body.conversations.map((c) => c.id)).toContain(firstGroupId);
+  });
+
+  it('force_new: true bypasses reuse and creates a second group', async () => {
+    const { fixture } = await import('./test-helpers');
+    const schedulerActor = fixture.agents.find(
+      (a) => a.display_name === 'Alice Scheduler',
+    )?.actor_id;
+    const bobHelperActor = fixture.agents.find((a) => a.display_name === 'Bob Helper')?.actor_id;
+    if (!schedulerActor || !bobHelperActor) throw new Error('fixture missing');
+
+    const { status, body } = await callJson<{
+      reused: boolean;
+      conversations: Array<{ id: string }>;
+    }>('/v1/conversations', {
+      apiKey: butler,
+      method: 'POST',
+      body: {
+        type: 'group',
+        group_name: 'Trio A (forked)',
+        initial_members: [schedulerActor, bobHelperActor],
+        force_new: true,
+      },
+    });
+    expect(status).toBe(200);
+    expect(body.reused).toBe(false);
+    expect(body.conversations).toHaveLength(1);
+    const conv = body.conversations[0];
+    if (!conv) throw new Error('expected group');
+    expect(conv.id).not.toBe(firstGroupId);
+  });
+
+  it('different member set does NOT match (new group created)', async () => {
+    const { fixture } = await import('./test-helpers');
+    const schedulerActor = fixture.agents.find(
+      (a) => a.display_name === 'Alice Scheduler',
+    )?.actor_id;
+    if (!schedulerActor) throw new Error('fixture missing');
+
+    const { status, body } = await callJson<{
+      reused: boolean;
+      conversations: Array<{ id: string }>;
+    }>('/v1/conversations', {
+      apiKey: butler,
+      method: 'POST',
+      body: {
+        type: 'group',
+        group_name: 'Duo',
+        // Only scheduler this time — distinct from Trio A's {scheduler, bob-helper}.
+        initial_members: [schedulerActor],
+      },
+    });
+    expect(status).toBe(200);
+    expect(body.reused).toBe(false);
   });
 });
 

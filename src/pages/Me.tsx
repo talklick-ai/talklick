@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback, AvatarImage, initialOf } from '@/components/ui/
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SkeletonDetail } from '@/components/ui/skeleton-patterns';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 import { qk } from '@/lib/query-keys';
@@ -54,7 +55,13 @@ export default function Me() {
   });
 
   if (!me) {
-    return <div className="flex-1 p-6 text-sm text-muted-foreground">{t('common.loading')}</div>;
+    return (
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        <div className="mx-auto max-w-2xl">
+          <SkeletonDetail />
+        </div>
+      </div>
+    );
   }
 
   const dirty = displayName.trim() !== me.display_name || (bio.trim() || null) !== me.bio;

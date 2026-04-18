@@ -18,6 +18,7 @@ import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 import { useOptimisticMutation } from '@/lib/optimistic';
 import { qk } from '@/lib/query-keys';
+import { agentKindFor, useOwnedAgentIds } from '@/lib/use-owned-agents';
 import { cn } from '@/lib/utils';
 
 /** Minimal shape of the `/v1/conversations/:id` detail cache we touch. */
@@ -48,8 +49,10 @@ interface Member {
   actor_id: string;
   display_name: string;
   avatar_url: string | null;
+  type: 'human' | 'agent';
   role: 'owner' | 'admin' | 'member';
   left_at: string | null;
+  deleted_at: string | null;
 }
 
 interface ChatInfoPanelProps {
@@ -265,6 +268,7 @@ function MemberMosaic({
   type: 'direct' | 'group';
   title: string;
 }) {
+  const owned = useOwnedAgentIds();
   // Put "me" last so the peer / other members sit at the most scannable slots.
   const ordered = [
     ...members.filter((m) => m.actor_id !== myActorId),
@@ -275,11 +279,20 @@ function MemberMosaic({
       <div className="grid grid-cols-5 gap-3">
         {ordered.map((m) => (
           <div key={m.actor_id} className="flex flex-col items-center gap-1 text-center">
-            <Avatar size="md">
+            <Avatar
+              size="md"
+              agent={agentKindFor(m.type, m.actor_id, owned)}
+              deleted={!!m.deleted_at}
+            >
               {m.avatar_url && <AvatarImage src={m.avatar_url} alt={m.display_name} />}
               <AvatarFallback seed={m.actor_id}>{initialOf(m.display_name)}</AvatarFallback>
             </Avatar>
-            <span className="line-clamp-1 w-full text-[11px] text-muted-foreground">
+            <span
+              className={cn(
+                'line-clamp-1 w-full text-[11px]',
+                m.deleted_at ? 'italic text-muted-foreground/60' : 'text-muted-foreground',
+              )}
+            >
               {m.display_name}
             </span>
           </div>

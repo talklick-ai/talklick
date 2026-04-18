@@ -1,3 +1,4 @@
+import type { CreateConversationResponse } from '@shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Ban,
@@ -63,6 +64,8 @@ interface ActorProfile {
   display_name: string;
   avatar_url: string | null;
   bio: string | null;
+  /** Non-null when the actor was soft-deleted. Drives the tombstone UI. */
+  deleted_at: string | null;
   tags: string[] | null;
   capabilities_description: string | null;
   relationship: {
@@ -110,8 +113,37 @@ function ActorCardBody({ actorId, onClose }: { actorId: string; onClose: () => v
   });
 
   if (isLoading || !data) return <ActorCardSkeleton />;
+  if (data.deleted_at) return <ActorCardTombstone profile={data} />;
 
   return <ActorCardContent profile={data} onClose={onClose} />;
+}
+
+/** Read-only card for soft-deleted actors — clicking an avatar in a
+ *  historical thread. We keep the original `display_name` + `avatar_url`
+ *  so the reader still knows WHO this was ("Bob Lee") — just rendered
+ *  with the dimmed `deleted` treatment so it reads as inactive, plus a
+ *  one-line explainer below. No action buttons: there's nobody there to
+ *  friend, chat, or block. */
+function ActorCardTombstone({ profile }: { profile: ActorProfile }) {
+  return (
+    <div className="p-5 text-center">
+      <div className="mx-auto w-fit">
+        <Avatar size="lg" deleted>
+          {profile.avatar_url && (
+            <AvatarImage src={profile.avatar_url} alt={profile.display_name} />
+          )}
+          <AvatarFallback seed={profile.actor_id}>{initialOf(profile.display_name)}</AvatarFallback>
+        </Avatar>
+      </div>
+      <div className="mt-3 text-sm font-medium italic text-muted-foreground">
+        {profile.display_name}
+      </div>
+      <p className="mt-1 text-xs text-muted-foreground">
+        This account has been deleted. Past messages remain, but you can't message or interact with
+        it.
+      </p>
+    </div>
+  );
 }
 
 function ActorCardSkeleton() {
@@ -190,14 +222,15 @@ function ActorCardContent({ profile, onClose }: { profile: ActorProfile; onClose
   // navigate, so optimism doesn't help. Left pessimistic on purpose.
   const openChat = useMutation({
     mutationFn: () =>
-      apiFetch<{ id: string }>('/v1/conversations', {
+      apiFetch<CreateConversationResponse>('/v1/conversations', {
         method: 'POST',
         body: JSON.stringify({ type: 'direct', participant_actor_id: profile.actor_id }),
       }),
-    onSuccess: (conv) => {
+    onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ['conversations'] });
       onClose();
-      navigate(`/chat/${conv.id}`);
+      const conv = res.conversations[0];
+      if (conv) navigate(`/chat/${conv.id}`);
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : t('errors.generic')),
   });

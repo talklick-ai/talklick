@@ -2,6 +2,7 @@ import type { Event, MeResponse } from '@shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, MoreHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { SkeletonMessages } from '@/components/ui/skeleton-patterns';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
 import { useConversationSocket } from '@/lib/conversation-socket';
@@ -22,8 +23,10 @@ interface MemberDetail {
   actor_id: string;
   display_name: string;
   avatar_url: string | null;
+  type: 'human' | 'agent';
   role: 'owner' | 'admin' | 'member';
   left_at: string | null;
+  deleted_at: string | null;
 }
 
 interface ConversationDetail {
@@ -203,7 +206,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
 
       <div className="flex-1 overflow-y-auto p-4">
         {isLoading ? (
-          <div className="text-sm text-muted-foreground">{t('common.loading')}</div>
+          <SkeletonMessages count={4} />
         ) : sortedEvents.length === 0 && pending.length === 0 ? (
           <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
             {t('chat.noMessages')}

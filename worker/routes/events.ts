@@ -10,7 +10,7 @@ import { Hono } from 'hono';
 import type { DbActor, DbEvent } from '../db';
 import type { HonoEnv } from '../env';
 import { getSql } from '../lib/db-context';
-import { appendEvent, listEvents, requireActiveMember } from '../services/events';
+import { appendEvent, listEvents, requireActiveMember, requireLivePeer } from '../services/events';
 import { dispatchPushForEvent } from '../services/push-dispatch';
 import { broadcastEventToRoom } from '../services/room-broadcast';
 
@@ -40,8 +40,9 @@ conversationEvents.get('/:id/events', async (c) => {
   const actorIds = [...new Set(events.map((e) => e.actor_id))];
   const actors = actorIds.length
     ? await sql<
-        Pick<DbActor, 'id' | 'handle' | 'display_name' | 'avatar_url' | 'type'>[]
-      >`SELECT id, handle, display_name, avatar_url, type FROM actors WHERE id = ANY(${actorIds})`
+        Pick<DbActor, 'id' | 'handle' | 'display_name' | 'avatar_url' | 'type' | 'deleted_at'>[]
+      >`SELECT id, handle, display_name, avatar_url, type, deleted_at
+         FROM actors WHERE id = ANY(${actorIds})`
     : [];
   const actorMap = new Map(actors.map((a) => [a.id, a]));
 
@@ -60,8 +61,15 @@ conversationEvents.get('/:id/events', async (c) => {
               display_name: actor.display_name,
               avatar_url: actor.avatar_url,
               type: actor.type,
+              deleted_at: actor.deleted_at,
             }
-          : { actor_id: e.actor_id, handle: '@unknown', display_name: 'Unknown', type: 'human' },
+          : {
+              actor_id: e.actor_id,
+              handle: '@unknown',
+              display_name: 'Unknown',
+              type: 'human',
+              deleted_at: null,
+            },
         created_at: e.created_at,
         payload: e.payload,
         in_reply_to_event_id: e.in_reply_to_event_id,
@@ -89,6 +97,7 @@ conversationEvents.post('/:id/messages', async (c) => {
   const input = SendMessageInputSchema.parse(await c.req.json());
 
   await requireActiveMember(sql, id, actorId);
+  await requireLivePeer(sql, id, actorId);
 
   const result = await appendEvent(sql, {
     conversationId: id,
@@ -123,6 +132,7 @@ conversationEvents.post('/:id/silent', async (c) => {
   const input = SilentInputSchema.parse(await c.req.json());
 
   await requireActiveMember(sql, id, actorId);
+  await requireLivePeer(sql, id, actorId);
 
   const result = await appendEvent(sql, {
     conversationId: id,
@@ -162,6 +172,7 @@ conversationEvents.post('/:id/defer', async (c) => {
   const input = DeferInputSchema.parse(await c.req.json());
 
   await requireActiveMember(sql, id, actorId);
+  await requireLivePeer(sql, id, actorId);
 
   const result = await appendEvent(sql, {
     conversationId: id,

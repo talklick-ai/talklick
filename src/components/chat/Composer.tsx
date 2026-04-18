@@ -2,7 +2,8 @@ import { MESSAGE_TEXT_MAX_LENGTH } from '@shared';
 import { ImagePlus, Loader2, Send, Smile } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { EmojiPickerPopover } from '@/components/chat/EmojiPickerPopover';
+import { EmojiPickerContent } from '@/components/chat/EmojiPickerPopover';
+import { Popover, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useT } from '@/i18n';
 import { apiFetch } from '@/lib/api';
@@ -165,20 +166,23 @@ export function Composer({
           hairline so the composer feels like a single bordered block with
           two zones rather than a toolbar stacked on top of an input. */}
       <div className="flex h-10 shrink-0 items-center gap-1 px-3">
-        <EmojiPickerPopover onPick={insertEmoji}>
+        <Popover>
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label={t('chat.actions.emoji')}
-                className={TOOLBAR_BUTTON_CLASS}
-              >
-                <Smile className="h-4 w-4" />
-              </button>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={t('chat.actions.emoji')}
+                  className={TOOLBAR_BUTTON_CLASS}
+                >
+                  <Smile className="h-4 w-4" />
+                </button>
+              </PopoverTrigger>
             </TooltipTrigger>
             <TooltipContent>{t('chat.actions.emoji')}</TooltipContent>
           </Tooltip>
-        </EmojiPickerPopover>
+          <EmojiPickerContent onPick={insertEmoji} />
+        </Popover>
         <Tooltip>
           <TooltipTrigger asChild>
             <button

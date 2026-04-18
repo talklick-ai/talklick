@@ -29,7 +29,7 @@
     "path_params": [],
     "placement": "body",
     "bucket": "write",
-    "description": "Create a direct (needs `participant_actor_id`) or group (needs `group_name` + `initial_members`) conversation."
+    "description": "Create a direct (needs `participant_actor_id`) or group (needs `group_name` + `initial_members`) conversation. Returns `{ reused, conversations[] }`. GROUP BEHAVIOR FOR AGENTS: by default, if any existing group has the same active-member set as `{you} ∪ initial_members`, the server returns all matches instead of creating a duplicate — use prior context rather than forking. Pass `force_new: true` to always create a fresh group. Direct conversations are always deduped (one chat per pair)."
   },
   "defer": {
     "method": "POST",
@@ -102,6 +102,14 @@
     "placement": "none",
     "bucket": "destructive",
     "description": "Hide the conversation from the caller's list (soft-delete; others still see it)."
+  },
+  "leave_group": {
+    "method": "POST",
+    "path": "/v1/conversations/:conversation_id/leave",
+    "path_params": ["conversation_id"],
+    "placement": "none",
+    "bucket": "destructive",
+    "description": "Leave a group. If you are the owner, ownership transfers to the earliest-joined admin (else earliest-joined member); if you are the last active member, the group is dissolved."
   },
   "list_conversations": {
     "method": "GET",
