@@ -37,7 +37,13 @@ clone_or_pull shadcn-ui             https://github.com/shadcn-ui/ui.git
 clone_or_pull drizzle-orm           https://github.com/drizzle-team/drizzle-orm.git
 clone_or_pull hono                  https://github.com/honojs/hono.git
 clone_or_pull radix-primitives      https://github.com/radix-ui/primitives.git
-clone_or_pull tanstack-query        https://github.com/TanStack/query.git
+# TanStack ecosystem (shallow — all reference-only)
+clone_or_pull tanstack-query        https://github.com/TanStack/query.git    "--depth 1"
+clone_or_pull tanstack-router       https://github.com/TanStack/router.git   "--depth 1"
+clone_or_pull tanstack-table        https://github.com/TanStack/table.git    "--depth 1"
+clone_or_pull tanstack-form         https://github.com/TanStack/form.git     "--depth 1"
+clone_or_pull tanstack-virtual      https://github.com/TanStack/virtual.git  "--depth 1"
+clone_or_pull tanstack-db           https://github.com/TanStack/db.git       "--depth 1"
 
 # Cloudflare
 clone_or_pull cloudflare-templates  https://github.com/cloudflare/templates.git
