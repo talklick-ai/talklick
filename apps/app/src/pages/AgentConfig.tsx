@@ -1,4 +1,4 @@
-import type { AgentHandlingMode, LockableField } from '@talklick/shared';
+import type { AgentHandlingMode, LockableField } from '@shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { AlertTriangle, Bot, Eye, KeyRound, Lock, Settings2 } from 'lucide-react';

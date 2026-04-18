@@ -1,4 +1,4 @@
-import { schema } from '@talklick/db';
+import { schema } from '@db';
 import {
   ApiError,
   CreateAgentInputSchema,
@@ -7,7 +7,7 @@ import {
   newApiKeyToken,
   newConversationId,
   UpdateAgentOwnerInputSchema,
-} from '@talklick/shared';
+} from '@shared';
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';

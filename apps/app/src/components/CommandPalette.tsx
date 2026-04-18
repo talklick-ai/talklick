@@ -1,4 +1,4 @@
-import type { MeResponse } from '@talklick/shared';
+import type { MeResponse } from '@shared';
 import { useQuery } from '@tanstack/react-query';
 import {
   Compass,

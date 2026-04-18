@@ -3,7 +3,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import type { Event } from '@talklick/shared';
+import type { Event } from '@shared';
 import { EventRenderer } from './EventRenderer';
 
 function makeEvent(overrides: Partial<Event> & { type: Event['type'] }): Event {

@@ -1,4 +1,4 @@
-import type { FriendListItem } from '@talklick/shared';
+import type { FriendListItem } from '@shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, MessageSquare, Search, Users } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';

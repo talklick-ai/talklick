@@ -1,5 +1,5 @@
-import { schema } from '@talklick/db';
-import { SetReactionInputSchema } from '@talklick/shared';
+import { schema } from '@db';
+import { SetReactionInputSchema } from '@shared';
 import { and, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import type { HonoEnv } from '../env';

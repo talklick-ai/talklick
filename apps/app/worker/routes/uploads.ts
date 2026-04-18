@@ -1,4 +1,4 @@
-import { ApiError } from '@talklick/shared';
+import { ApiError } from '@shared';
 import { Hono } from 'hono';
 import type { HonoEnv } from '../env';
 

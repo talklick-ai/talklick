@@ -1,10 +1,10 @@
-import { schema } from '@talklick/db';
+import { schema } from '@db';
 import {
   ApiError,
   CreateConversationInputSchema,
   newConversationId,
   UpdateMySettingsInputSchema,
-} from '@talklick/shared';
+} from '@shared';
 import { and, desc, eq, isNull, lt, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import type { HonoEnv } from '../env';

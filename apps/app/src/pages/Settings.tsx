@@ -1,4 +1,4 @@
-import type { MeResponse } from '@talklick/shared';
+import type { MeResponse } from '@shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';

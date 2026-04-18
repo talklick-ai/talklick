@@ -11,12 +11,12 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src'),
-      '@talklick/shared': resolve(__dirname, '../../packages/shared/src/index.ts'),
-      '@talklick/db': resolve(__dirname, '../../packages/db/src/index.ts'),
+      '@shared': resolve(__dirname, 'shared'),
+      '@db': resolve(__dirname, 'worker/db'),
     },
   },
   test: {
     environment: 'node',
-    include: ['worker/**/*.test.ts', 'src/**/*.test.{ts,tsx}'],
+    include: ['worker/**/*.test.ts', 'src/**/*.test.{ts,tsx}', 'shared/**/*.test.ts'],
   },
 });

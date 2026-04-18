@@ -1,9 +1,4 @@
-import type {
-  ActivityEntry,
-  ActivityStreamResponse,
-  AgentHandlingMode,
-  MeStats,
-} from '@talklick/shared';
+import type { ActivityEntry, ActivityStreamResponse, AgentHandlingMode, MeStats } from '@shared';
 import { useQuery } from '@tanstack/react-query';
 import { formatDistanceToNowStrict } from 'date-fns';
 import {

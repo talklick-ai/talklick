@@ -8,8 +8,8 @@
  * them at the end.
  */
 
-import { createDb, schema } from '@talklick/db';
-import { newConversationId, newHumanActorId } from '@talklick/shared';
+import { createDb, schema } from '@db';
+import { newConversationId, newHumanActorId } from '@shared';
 import { eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { appendEvent, listEvents } from './events';

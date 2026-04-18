@@ -1,4 +1,4 @@
-import { schema } from '@talklick/db';
+import { schema } from '@db';
 import {
   AgentHandlingMode,
   type AgentSelfResponse,
@@ -6,7 +6,7 @@ import {
   type AgentStats,
   ApiError,
   LockableField,
-} from '@talklick/shared';
+} from '@shared';
 import { and, eq, gte, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import type { HonoEnv } from '../env';

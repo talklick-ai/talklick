@@ -1,4 +1,4 @@
-import type { Database } from '@talklick/db';
+import type { Database } from '@db';
 
 /**
  * Cloudflare Workers environment bindings + secrets.

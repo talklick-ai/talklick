@@ -16,6 +16,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': resolve(__dirname, './src'),
+      '@shared': resolve(__dirname, './shared'),
+      '@db': resolve(__dirname, './worker/db'),
     },
   },
   server: {

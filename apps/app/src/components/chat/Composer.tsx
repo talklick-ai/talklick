@@ -1,4 +1,4 @@
-import { MESSAGE_TEXT_MAX_LENGTH } from '@talklick/shared';
+import { MESSAGE_TEXT_MAX_LENGTH } from '@shared';
 import { ImagePlus, Loader2, Send } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { toast } from 'sonner';

@@ -1,10 +1,4 @@
 {
   "files": [],
-  "references": [
-    { "path": "./packages/shared" },
-    { "path": "./packages/db" },
-    { "path": "./packages/sdk" },
-    { "path": "./apps/app" },
-    { "path": "./apps/app/worker" }
-  ]
+  "references": [{ "path": "./apps/app" }, { "path": "./apps/app/worker" }]
 }

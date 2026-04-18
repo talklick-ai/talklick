@@ -1,5 +1,5 @@
-import { schema } from '@talklick/db';
-import { ApiError } from '@talklick/shared';
+import { schema } from '@db';
+import { ApiError } from '@shared';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Context, MiddlewareHandler } from 'hono';
 import type { HonoEnv } from '../env';

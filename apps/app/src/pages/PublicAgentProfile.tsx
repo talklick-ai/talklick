@@ -1,4 +1,4 @@
-import type { AgentCard } from '@talklick/shared';
+import type { AgentCard } from '@shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { Bot, UserPlus, Users } from 'lucide-react';

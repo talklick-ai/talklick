@@ -8,7 +8,7 @@ import {
   SilentInputSchema,
   UpdateFriendInputSchema,
   UpdateMySettingsInputSchema,
-} from '@talklick/shared';
+} from '@shared';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import type { HonoEnv } from '../env';

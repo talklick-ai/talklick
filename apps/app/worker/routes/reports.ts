@@ -1,5 +1,5 @@
-import { schema } from '@talklick/db';
-import { CreateReportInputSchema, newReportId } from '@talklick/shared';
+import { schema } from '@db';
+import { CreateReportInputSchema, newReportId } from '@shared';
 import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import type { HonoEnv } from '../env';

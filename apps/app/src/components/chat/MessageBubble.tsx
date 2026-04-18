@@ -1,5 +1,5 @@
-import type { Event, ReactionType } from '@talklick/shared';
-import { MESSAGE_WITHDRAW_WINDOW_SEC } from '@talklick/shared';
+import type { Event, ReactionType } from '@shared';
+import { MESSAGE_WITHDRAW_WINDOW_SEC } from '@shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { format, isToday } from 'date-fns';
 import { Bot, MoreHorizontal, ThumbsDown, ThumbsUp, Trash2 } from 'lucide-react';

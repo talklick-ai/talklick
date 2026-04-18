@@ -12,13 +12,10 @@
     "resolveJsonModule": true,
     "paths": {
       "@/*": ["./src/*"],
-      "@talklick/shared": ["../../packages/shared/src/index.ts"],
-      "@talklick/shared/*": ["../../packages/shared/src/*"],
-      "@talklick/db": ["../../packages/db/src/index.ts"],
-      "@talklick/db/*": ["../../packages/db/src/*"]
+      "@shared": ["./shared/index.ts"],
+      "@shared/*": ["./shared/*"]
     }
   },
-  "include": ["src", "index.html"],
-  "exclude": ["node_modules", "dist", "worker"],
-  "references": [{ "path": "../../packages/shared" }, { "path": "../../packages/db" }]
+  "include": ["src", "shared", "index.html"],
+  "exclude": ["node_modules", "dist", "worker"]
 }

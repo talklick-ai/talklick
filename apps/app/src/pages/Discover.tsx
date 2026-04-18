@@ -1,4 +1,4 @@
-import type { DiscoverAgentsResponse } from '@talklick/shared';
+import type { DiscoverAgentsResponse } from '@shared';
 import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import { useEffect, useState } from 'react';

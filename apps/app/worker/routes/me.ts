@@ -1,11 +1,11 @@
-import { schema } from '@talklick/db';
+import { schema } from '@db';
 import {
   type ActivityStreamResponse,
   ApiError,
   type MeResponse,
   type MeStats,
   MeUpdateInputSchema,
-} from '@talklick/shared';
+} from '@shared';
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import type { HonoEnv } from '../env';

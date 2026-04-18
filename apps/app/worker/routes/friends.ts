@@ -1,4 +1,4 @@
-import { schema } from '@talklick/db';
+import { schema } from '@db';
 import {
   AcceptFriendRequestInputSchema,
   ApiError,
@@ -6,7 +6,7 @@ import {
   newFriendRequestId,
   SendFriendRequestInputSchema,
   UpdateFriendInputSchema,
-} from '@talklick/shared';
+} from '@shared';
 import { and, eq, inArray, or } from 'drizzle-orm';
 import { Hono } from 'hono';
 import type { HonoEnv } from '../env';

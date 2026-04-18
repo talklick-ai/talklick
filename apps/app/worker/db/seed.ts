@@ -12,7 +12,7 @@ import { actors, agents } from './schema';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
-loadEnv({ path: resolve(__dirname, '../../../.env.local') });
+loadEnv({ path: resolve(__dirname, '../../../../.env.local') });
 
 const databaseUrl = process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL;
 if (!databaseUrl) {

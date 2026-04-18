@@ -1,4 +1,4 @@
-import { schema } from '@talklick/db';
+import { schema } from '@db';
 import {
   ApiError,
   canWithdraw,
@@ -6,7 +6,7 @@ import {
   MESSAGE_WITHDRAW_WINDOW_SEC,
   SendMessageInputSchema,
   SilentInputSchema,
-} from '@talklick/shared';
+} from '@shared';
 import { eq, inArray } from 'drizzle-orm';
 import { Hono } from 'hono';
 import type { HonoEnv } from '../env';

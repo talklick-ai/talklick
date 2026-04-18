@@ -15,8 +15,7 @@
       "!**/.wrangler",
       "!**/coverage",
       "!**/.references",
-      "!**/drizzle/meta",
-      "!**/drizzle/*.sql",
+      "!**/*.sql",
       "!**/*.tsbuildinfo",
       "!**/pnpm-lock.yaml"
     ]
@@ -97,7 +96,7 @@
       }
     },
     {
-      "includes": ["packages/shared/src/log.ts"],
+      "includes": ["apps/app/shared/log.ts"],
       "linter": {
         "rules": {
           "suspicious": {

@@ -1,4 +1,4 @@
-import type { Event } from '@talklick/shared';
+import type { Event } from '@shared';
 import { format } from 'date-fns';
 import {
   CheckCircle2,

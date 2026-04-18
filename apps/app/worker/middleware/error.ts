@@ -1,4 +1,4 @@
-import { ApiError } from '@talklick/shared';
+import { ApiError } from '@shared';
 import type { ErrorHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { HonoEnv } from '../env';

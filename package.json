@@ -9,19 +9,20 @@
     "pnpm": ">=10.0.0"
   },
   "scripts": {
-    "build": "turbo run build",
-    "dev": "turbo run dev --parallel",
-    "dev:app": "turbo run dev --filter=@talklick/app",
+    "dev": "pnpm -F @talklick/app dev",
+    "build": "pnpm -F @talklick/app build",
+    "deploy": "pnpm -F @talklick/app deploy",
+    "deploy:prod": "pnpm -F @talklick/app deploy:prod",
+    "test": "pnpm -F @talklick/app test",
     "lint": "biome check --write .",
     "typecheck": "tsc -b",
     "check": "pnpm lint && pnpm typecheck",
-    "test": "turbo run test",
-    "db:generate": "pnpm --filter @talklick/db generate",
-    "db:migrate": "pnpm --filter @talklick/db migrate",
-    "db:push": "pnpm --filter @talklick/db push",
-    "db:studio": "pnpm --filter @talklick/db studio",
-    "db:seed": "pnpm --filter @talklick/db seed",
-    "clean": "turbo run clean && rm -rf node_modules .turbo",
+    "db:push": "pnpm -F @talklick/app db:push",
+    "db:post": "pnpm -F @talklick/app db:post",
+    "db:seed": "pnpm -F @talklick/app db:seed",
+    "db:reset": "pnpm -F @talklick/app db:reset",
+    "db:studio": "pnpm -F @talklick/app db:studio",
+    "clean": "rm -rf node_modules apps/app/node_modules apps/app/dist apps/app/.wrangler apps/app/tsconfig.tsbuildinfo apps/app/worker/tsconfig.tsbuildinfo",
     "prepare": "husky || true"
   },
   "devDependencies": {
@@ -29,7 +30,6 @@
     "@types/node": "^22.10.2",
     "husky": "^9.1.7",
     "lint-staged": "^15.3.0",
-    "turbo": "^2.5.0",
     "typescript": "^5.7.2"
   },
   "lint-staged": {

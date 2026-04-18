@@ -1,4 +1,4 @@
-import type { Event, MeResponse } from '@talklick/shared';
+import type { Event, MeResponse } from '@shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye } from 'lucide-react';
 import type { SidebarAgent } from '@/components/AppShell';

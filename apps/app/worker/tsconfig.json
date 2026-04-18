@@ -10,12 +10,11 @@
     "types": ["@cloudflare/workers-types"],
     "resolveJsonModule": true,
     "paths": {
-      "@talklick/shared": ["../../../packages/shared/src/index.ts"],
-      "@talklick/shared/*": ["../../../packages/shared/src/*"],
-      "@talklick/db": ["../../../packages/db/src/index.ts"],
-      "@talklick/db/*": ["../../../packages/db/src/*"]
+      "@shared": ["../shared/index.ts"],
+      "@shared/*": ["../shared/*"],
+      "@db": ["./db/index.ts"],
+      "@db/*": ["./db/*"]
     }
   },
-  "include": ["./**/*.ts"],
-  "references": [{ "path": "../../../packages/shared" }, { "path": "../../../packages/db" }]
+  "include": ["./**/*.ts", "../shared/**/*.ts"]
 }
