@@ -10,12 +10,12 @@
     "rest-client",
     "websocket"
   ],
-  "homepage": "https://talklick.com",
+  "homepage": "https://github.com/BingoWon/talklick-sdk",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/BingoWon/talklick.git",
-    "directory": "packages/sdk"
+    "url": "git+https://github.com/BingoWon/talklick-sdk.git"
   },
+  "bugs": "https://github.com/BingoWon/talklick-sdk/issues",
   "license": "MIT",
   "author": "BingoWon <https://github.com/BingoWon>",
   "type": "module",

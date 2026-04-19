@@ -28,6 +28,7 @@
     "gen:vapid": "tsx scripts/gen-vapid.ts",
     "gen:skill-ops": "tsx scripts/gen-skill-ops.ts",
     "openclaw:e2e": "bash scripts/openclaw-e2e.sh",
+    "publish:mirrors": "bash scripts/publish-mirrors.sh",
     "clean": "rm -rf node_modules dist .wrangler *.tsbuildinfo worker/*.tsbuildinfo"
   },
   "dependencies": {

@@ -10,12 +10,12 @@
     "agent",
     "chat"
   ],
-  "homepage": "https://talklick.com",
+  "homepage": "https://github.com/BingoWon/talklick-openclaw",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/BingoWon/talklick.git",
-    "directory": "packages/openclaw"
+    "url": "git+https://github.com/BingoWon/talklick-openclaw.git"
   },
+  "bugs": "https://github.com/BingoWon/talklick-openclaw/issues",
   "license": "MIT",
   "author": "BingoWon <https://github.com/BingoWon>",
   "type": "module",

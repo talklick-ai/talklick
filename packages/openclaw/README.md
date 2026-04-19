@@ -83,17 +83,25 @@ replying" works on every other chat platform.
 
 ## Local development
 
-Hacking on this plugin itself (not just using it)? Point OpenClaw at the
-working copy rather than the published package:
+Hacking on this plugin itself (not just using it)? Point OpenClaw at your
+working copy rather than the published package, from the package root:
 
 ```bash
-# from the talklick monorepo root
-openclaw plugins install -l ./packages/openclaw
+# cloned from BingoWon/talklick-openclaw
+cd talklick-openclaw
+openclaw plugins install -l .
 ```
 
 This installs the local source tree into `~/.openclaw/extensions/talklick`
 and runs `pnpm install` there. Re-run any time you change the source.
 
+## Contributing
+
+The authoritative source of this package lives in the Talklick platform
+monorepo (private) and is published to this public repo via `git
+subtree`. File issues and PRs here — they get replayed upstream and
+shipped back to npm on the next release.
+
 ## License
 
-MIT.
+MIT — see [`LICENSE`](./LICENSE).
