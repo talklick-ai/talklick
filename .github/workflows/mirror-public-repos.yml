@@ -6,12 +6,14 @@ name: Mirror public repos
 #   packages/sdk       → BingoWon/talklick-sdk
 #   packages/openclaw  → BingoWon/talklick-openclaw
 #
-# Each meaningful sync appends ONE new bot-authored commit on top of
-# the existing public history. Authored by `mirror@talklick.com` so
-# GitHub never attributes these commits to the maintainer's green wall.
-# Tree-hash guard: if the to-be-published tree matches the remote's
-# current HEAD tree, we skip entirely — no redundant "Sync @ <sha>"
-# commits when the subtree didn't actually change.
+# Each meaningful sync appends ONE commit on top of the existing
+# public history, authored by the maintainer (BingoW <bingow@outlook.com>)
+# so GitHub attributes it to their contribution graph — the sync
+# commit represents real work that shipped on that day. Tree-hash
+# guard: if the to-be-published tree matches the remote's current
+# HEAD tree, we skip entirely. Net effect on the green wall: one
+# square per day that real content actually changed; zero squares
+# for no-op CI runs.
 #
 # Why accumulate (vs. `git init`+force-push every time): a force-push
 # collapses history to a single commit, which makes the public repo
@@ -74,8 +76,11 @@ jobs:
 
             (
               cd "$scratch"
-              git config user.name "Talklick Mirror"
-              git config user.email "mirror@talklick.com"
+              # Attribute sync commits to the maintainer so they count
+              # toward the contribution graph — the tree-hash guard
+              # below is what prevents no-op squares.
+              git config user.name "BingoW"
+              git config user.email "bingow@outlook.com"
               git add -A
 
               # Tree-hash guard — if content is identical to the remote's
