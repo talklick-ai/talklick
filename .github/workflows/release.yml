@@ -33,6 +33,21 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Refuse major version bumps
+        # Defense-in-depth vs. scripts/release.sh's `npm version patch|minor` guard.
+        # Anyone force-pushing a v1.0.0+ tag (by accident or deliberately
+        # bypassing the release script) gets rejected here. When the
+        # project is genuinely ready for its first 1.0, update both this
+        # guard and scripts/release.sh in the same PR.
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          MAJOR="${VERSION%%.*}"
+          if [ "$MAJOR" != "0" ]; then
+            echo "::error::Refusing to publish v$VERSION — major version bumps require updating this guard in release.yml and scripts/release.sh."
+            exit 1
+          fi
+          echo "✓ v$VERSION is within 0.x; proceeding."
+
       - uses: pnpm/action-setup@v4
 
       - uses: actions/setup-node@v4

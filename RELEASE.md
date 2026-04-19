@@ -14,24 +14,34 @@ Three distribution channels, two independent workflows:
 
 ## Cutting a release
 
-```bash
-# bump both packages in lockstep
-pnpm --filter '@talklick/sdk' --filter '@talklick/openclaw' \
-  exec npm version 0.1.1 --no-git-tag-version
+One command. Pick the bump type:
 
-git commit -am "chore(release): v0.1.1"
-git tag v0.1.1
-git push origin main --tags
+```bash
+pnpm release:patch       # 0.1.0 → 0.1.1   (bug fix)
+pnpm release:minor       # 0.1.0 → 0.2.0   (new features, still 0.x)
 ```
 
-What happens automatically:
+The script:
+1. Verifies clean working tree + on `main`.
+2. Bumps both `@talklick/sdk` and `@talklick/openclaw` to the same new version.
+3. Commits `chore(release): v<new>`.
+4. Tags `v<new>`.
+5. Pushes `main` + the tag to origin.
 
-1. **`push main`** → `mirror-public-repos.yml` picks up any changed paths and force-pushes a single bot-authored commit to each affected public repo.
-2. **`push --tags`** → `release.yml` runs `pnpm publish` for both npm packages. A GitHub Release with auto-generated notes is created at the same time.
+CI then takes over (~2 minutes end-to-end):
 
-Total elapsed: ~2 minutes for CI to finish both workflows.
+1. **`push v*` tag** → `release.yml` refuses any non-`0.x` version, runs `pnpm publish` for both packages, and creates a GitHub Release with auto-generated notes.
+2. **`push main`** → `mirror-public-repos.yml` force-pushes a single bot-authored commit to each affected public repo (tree-hash guard skips repos whose subtree didn't change).
 
-Routine edits to README / docs / skill scripts also auto-sync to the public repos on the next `push main` — no manual action at any point.
+### Major version bumps are intentionally blocked
+
+`scripts/release.sh` accepts only `patch` and `minor` — `npm version minor` on `0.9.x` bumps to `0.10.0`, never `1.0.0`. Even if someone bypasses the script and force-pushes a `v1.0.0` tag, the first step of `release.yml` is a guard that rejects any non-zero major version.
+
+When the project is genuinely ready to cut `v1.0.0`, update **both** the `scripts/release.sh` allow-list AND the major-bump guard in `release.yml` in the same PR — the dual-change requirement makes accidental 1.0 releases impossible.
+
+### Routine edits
+
+README, docs, skill scripts — edit, commit to `main`, push. The mirror workflow auto-syncs any affected public repo. No version bump needed for docs-only changes; no manual action at any point.
 
 ## One-time CI setup
 
