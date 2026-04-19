@@ -6,14 +6,18 @@ name: Mirror public repos
 #   packages/sdk       → BingoWon/talklick-sdk
 #   packages/openclaw  → BingoWon/talklick-openclaw
 #
-# Each push produces exactly one squashed commit authored by the bot
-# identity `mirror@talklick.com`, so the mirrors never pollute the
-# maintainer's GitHub contribution graph.
+# Each meaningful sync appends ONE new bot-authored commit on top of
+# the existing public history. Authored by `mirror@talklick.com` so
+# GitHub never attributes these commits to the maintainer's green wall.
+# Tree-hash guard: if the to-be-published tree matches the remote's
+# current HEAD tree, we skip entirely — no redundant "Sync @ <sha>"
+# commits when the subtree didn't actually change.
 #
-# Tree-hash guard: before pushing, compare the to-be-published tree
-# hash against the remote's current HEAD tree hash. If identical,
-# skip the push — no redundant "Sync from @<sha>" commit is created
-# when nothing actually changed under that subtree.
+# Why accumulate (vs. `git init`+force-push every time): a force-push
+# collapses history to a single commit, which makes the public repo
+# look brand-new / unmaintained every time. Accumulation preserves
+# the natural "this package has been maintained since <date>" signal
+# that users read from a repo's commit graph.
 #
 # Requires one repo secret:
 #   MIRROR_TOKEN  — fine-grained PAT with `contents: write` on the three
@@ -40,7 +44,7 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Sync mirrors (single bot-authored commit each, only if tree changed)
+      - name: Sync mirrors (append one bot-authored commit per changed subtree)
         env:
           MIRROR_TOKEN: ${{ secrets.MIRROR_TOKEN }}
         run: |
@@ -53,35 +57,47 @@ jobs:
             scratch=$(mktemp -d)
             local remote="https://x-access-token:$MIRROR_TOKEN@github.com/$target.git"
 
+            # Clone the existing public repo (shallow) so new sync commits
+            # append to real history instead of wiping it. If the repo has
+            # no main branch yet (empty/fresh), fall back to `git init`.
+            if git ls-remote --exit-code "$remote" main >/dev/null 2>&1; then
+              git clone --depth=1 -q "$remote" "$scratch"
+              # Wipe everything except .git so the new subtree snapshot is
+              # authoritative for the next commit's tree.
+              find "$scratch" -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
+            else
+              git init -q -b main "$scratch"
+            fi
+
+            # Drop the current monorepo snapshot of <prefix>/ into the dir.
             git archive HEAD "$prefix" | tar -x -C "$scratch" --strip-components="$strip"
 
             (
               cd "$scratch"
-              git init -q -b main
               git config user.name "Talklick Mirror"
               git config user.email "mirror@talklick.com"
               git add -A
 
-              # Tree hash of what we'd publish.
+              # Tree-hash guard — if content is identical to the remote's
+              # HEAD tree, skip the commit + push entirely.
               local new_tree
               new_tree=$(git write-tree)
-
-              # Tree hash of what's currently on the remote. Empty if the
-              # remote has no main branch yet (fresh/empty repo).
-              local remote_tree=""
-              if git ls-remote --exit-code "$remote" main >/dev/null 2>&1; then
-                git fetch --depth=1 -q "$remote" main
-                remote_tree=$(git rev-parse FETCH_HEAD^{tree})
+              local old_tree=""
+              if git rev-parse --verify HEAD >/dev/null 2>&1; then
+                old_tree=$(git rev-parse HEAD^{tree})
               fi
-
-              if [ "$new_tree" = "$remote_tree" ]; then
+              if [ "$new_tree" = "$old_tree" ]; then
                 echo "⏩ $target: tree unchanged, skipping"
                 return 0
               fi
 
               git commit -q -m "Sync from talklick monorepo @ $MONOREPO_SHA"
               echo "▶ pushing to $target"
-              git push --force -q "$remote" main
+              # Normal push (not force) — we always fast-forward from the
+              # cloned HEAD. If an external contributor force-pushed to the
+              # mirror between our clone and push, the push will fail; the
+              # next run will pick up their state and still fast-forward.
+              git push -q "$remote" main
             )
             rm -rf "$scratch"
           }
