@@ -227,6 +227,9 @@ export interface ChannelPlugin<TAccount> {
   id: ChannelId;
   meta: ChannelMeta;
   capabilities: ChannelCapabilities;
+  /** Config-prefix paths whose changes should trigger OpenClaw's hot-reload
+   *  to re-call our lifecycle methods for newly-added or updated accounts. */
+  reload?: { configPrefixes: string[]; noopPrefixes?: string[] };
   config: ChannelConfigAdapter<TAccount>;
   gateway: ChannelGatewayAdapter<TAccount>;
   outbound: ChannelOutboundAdapter<TAccount>;
@@ -234,4 +237,17 @@ export interface ChannelPlugin<TAccount> {
   directory?: ChannelDirectoryAdapter<TAccount>;
   agentPrompt?: ChannelAgentPromptAdapter;
   agentTools?: ChannelAgentToolFactory | ChannelAgentTool[];
+  /** Status snapshot baseline + summary helpers. Without this slot
+   *  OpenClaw's channel-status pipeline lacks a merge target for
+   *  `setStatus` updates, which keeps `running` from surfacing. */
+  status?: {
+    defaultRuntime?: Record<string, unknown>;
+    buildChannelSummary?: (params: {
+      snapshot?: Record<string, unknown> | null;
+    }) => Record<string, unknown>;
+  };
+  /** Channel-level config schema (zod → openclaw config schema). */
+  configSchema?: unknown;
+  setup?: unknown;
+  setupWizard?: unknown;
 }

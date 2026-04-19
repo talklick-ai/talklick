@@ -376,14 +376,29 @@ async function handleInbound(params: {
 }
 
 export const talklickGatewayAdapter: ChannelGatewayAdapter<ResolvedTalklickAccount> = {
+  /**
+   * `startAccount` kicks the subscription off in the background, flips
+   * the account status to `running`, and returns an `{ stop }` handle
+   * immediately — matching the DingTalk / QQBot third-party convention.
+   * The gateway uses this returned stop to tear us down on reload /
+   * shutdown. Blocking here (or fire-and-forgetting without a handle)
+   * both leave the account stuck at `configured, not running`.
+   */
   async startAccount(ctx) {
     const channelRuntime = ctx.channelRuntime as TalklickChannelRuntime | undefined;
-    // `running: true` + `lastStartAt` flip the gateway's health monitor
-    // out of the "stopped" probe state. Without these the health monitor
-    // would restart us in a loop (same convention bundled channels use).
+    const patchStatus = (patch: Record<string, unknown>) => {
+      const current = (ctx.getStatus?.() as unknown as Record<string, unknown> | undefined) ?? {
+        accountId: ctx.accountId,
+      };
+      (ctx.setStatus as unknown as (next: Record<string, unknown>) => void)({
+        ...current,
+        accountId: ctx.accountId,
+        ...patch,
+      });
+    };
+
     const now = Date.now();
-    (ctx.setStatus as unknown as (next: Record<string, unknown>) => void)({
-      accountId: ctx.accountId,
+    patchStatus({
       running: true,
       connected: true,
       linked: true,
@@ -395,30 +410,17 @@ export const talklickGatewayAdapter: ChannelGatewayAdapter<ResolvedTalklickAccou
       lastEventAt: now,
     });
 
-    // IMPORTANT: `startAccount` must remain pending for the lifetime of
-    // the account — the gateway treats resolution as "account stopped"
-    // and will loop-restart us. We await the connection runner; it only
-    // returns when `abortSignal` aborts on shutdown/reload.
-    await runConnection({
+    const localAbort = new AbortController();
+    const composedSignal = AbortSignal.any([ctx.abortSignal, localAbort.signal]);
+    void runConnection({
       account: ctx.account,
-      abortSignal: ctx.abortSignal,
+      abortSignal: composedSignal,
       log: ctx.log,
       onInbound: async (env) => {
-        // Refresh lastEventAt so the health monitor sees a live channel.
-        (ctx.setStatus as unknown as (next: Record<string, unknown>) => void)({
-          accountId: ctx.accountId,
-          running: true,
-          connected: true,
-          linked: true,
-          configured: true,
-          enabled: true,
-          healthState: 'healthy',
-          lastEventAt: Date.now(),
-          lastInboundAt: Date.now(),
-        });
+        patchStatus({ lastEventAt: Date.now(), lastInboundAt: Date.now() });
         if (!channelRuntime) {
           ctx.log?.info?.(
-            `[talklick:${ctx.accountId}] inbound ${env.messageId} received (no channelRuntime — skipping dispatch)`,
+            `[talklick:${ctx.accountId}] inbound ${env.messageId} (no channelRuntime — skipping dispatch)`,
           );
           return;
         }
@@ -431,6 +433,17 @@ export const talklickGatewayAdapter: ChannelGatewayAdapter<ResolvedTalklickAccou
         });
       },
     });
+
+    return {
+      stop: () => {
+        localAbort.abort();
+        patchStatus({
+          running: false,
+          connected: false,
+          lastStopAt: Date.now(),
+        });
+      },
+    };
   },
 
   async stopAccount(_ctx) {
