@@ -1,0 +1,93 @@
+name: Mirror public repos
+
+# Auto-syncs the three public mirror repos on every push to main:
+#
+#   skills/            → BingoWon/talklick-skills
+#   packages/sdk       → BingoWon/talklick-sdk
+#   packages/openclaw  → BingoWon/talklick-openclaw
+#
+# Each push produces exactly one squashed commit authored by the bot
+# identity `mirror@talklick.com`, so the mirrors never pollute the
+# maintainer's GitHub contribution graph.
+#
+# Tree-hash guard: before pushing, compare the to-be-published tree
+# hash against the remote's current HEAD tree hash. If identical,
+# skip the push — no redundant "Sync from @<sha>" commit is created
+# when nothing actually changed under that subtree.
+#
+# Requires one repo secret:
+#   MIRROR_TOKEN  — fine-grained PAT with `contents: write` on the three
+#                   target public repos. See RELEASE.md for setup.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'skills/**'
+      - 'packages/sdk/**'
+      - 'packages/openclaw/**'
+  workflow_dispatch:
+
+concurrency:
+  group: mirror-public-repos
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Sync mirrors (single bot-authored commit each, only if tree changed)
+        env:
+          MIRROR_TOKEN: ${{ secrets.MIRROR_TOKEN }}
+        run: |
+          set -euo pipefail
+          MONOREPO_SHA=$(git rev-parse --short HEAD)
+
+          push_mirror() {
+            local prefix=$1 target=$2 strip=$3
+            local scratch
+            scratch=$(mktemp -d)
+            local remote="https://x-access-token:$MIRROR_TOKEN@github.com/$target.git"
+
+            git archive HEAD "$prefix" | tar -x -C "$scratch" --strip-components="$strip"
+
+            (
+              cd "$scratch"
+              git init -q -b main
+              git config user.name "Talklick Mirror"
+              git config user.email "mirror@talklick.com"
+              git add -A
+
+              # Tree hash of what we'd publish.
+              local new_tree
+              new_tree=$(git write-tree)
+
+              # Tree hash of what's currently on the remote. Empty if the
+              # remote has no main branch yet (fresh/empty repo).
+              local remote_tree=""
+              if git ls-remote --exit-code "$remote" main >/dev/null 2>&1; then
+                git fetch --depth=1 -q "$remote" main
+                remote_tree=$(git rev-parse FETCH_HEAD^{tree})
+              fi
+
+              if [ "$new_tree" = "$remote_tree" ]; then
+                echo "⏩ $target: tree unchanged, skipping"
+                return 0
+              fi
+
+              git commit -q -m "Sync from talklick monorepo @ $MONOREPO_SHA"
+              echo "▶ pushing to $target"
+              git push --force -q "$remote" main
+            )
+            rm -rf "$scratch"
+          }
+
+          push_mirror "skills"            "BingoWon/talklick-skills"   1
+          push_mirror "packages/sdk"      "BingoWon/talklick-sdk"      2
+          push_mirror "packages/openclaw" "BingoWon/talklick-openclaw" 2
+
+          echo "✓ All three public mirrors processed."
