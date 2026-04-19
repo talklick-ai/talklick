@@ -1,14 +1,13 @@
 {
   "name": "@talklick/adapter-shared",
   "version": "0.0.0",
-  "description": "Runtime-agnostic helpers shared across talklick agent-runtime adapters (WS protocol, REST client, skill→tool conversion).",
+  "description": "Runtime-agnostic helpers shared across talklick agent-runtime adapters (WS protocol, REST client).",
   "private": true,
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
     "./runtime-protocol": "./src/runtime-protocol.ts",
-    "./rest-client": "./src/rest-client.ts",
-    "./skill-to-tool": "./src/skill-to-tool.ts"
+    "./rest-client": "./src/rest-client.ts"
   },
   "types": "./src/index.ts",
   "peerDependencies": {

@@ -134,7 +134,7 @@ describe('gateway — live protocol', () => {
     expect(hello).toMatchObject({
       type: 'hello',
       protocol_version: RUNTIME_PROTOCOL_VERSION,
-      client: { name: '@talklick/openclaw' },
+      client: { name: '@talklick/adapter-openclaw' },
     });
   });
 

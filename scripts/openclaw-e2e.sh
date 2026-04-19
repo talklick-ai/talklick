@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# End-to-end live test runner for @talklick/openclaw.
+# End-to-end live test runner for @talklick/adapter-openclaw.
 #
 # Boots the full stack — fresh talklick dev worker, OpenClaw Gateway with
 # our channel plugin configured for the Alice-Butler + Alice-Scheduler

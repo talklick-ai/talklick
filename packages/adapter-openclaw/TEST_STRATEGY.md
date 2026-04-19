@@ -1,15 +1,16 @@
-# Test strategy for `@talklick/openclaw`
+# Test strategy for `@talklick/adapter-openclaw`
 
 Four levels. Each catches bugs the level above it misses.
 
 ## L1 — Unit (pure, in-process)
 
-Files: `src/config.test.ts`, `src/outbound.test.ts`, `src/channel.test.ts`,
-`src/agent-tools/no-reply.test.ts`.
+Files: `src/config.test.ts`, `src/no-reply.test.ts`, `src/outbound.test.ts`,
+`src/channel.test.ts`, `src/agent-tools/no-reply.test.ts`.
 
-Scope: pure logic — config resolution, outbound suppression paths (flag +
-`[NO_REPLY]` sentinel + empty text), channel plugin shape, tool schemas.
-No network, no subprocess. ~18 tests, <200ms total.
+Scope: pure logic — config resolution, shared `shouldSuppress` helper,
+outbound adapter paths (flag + `[NO_REPLY]` sentinel + empty text),
+channel plugin shape, tool schemas. No network, no subprocess, ~22
+tests, <200ms total.
 
 Catches: schema regressions, wrong sync-branch logic, missing tools.
 

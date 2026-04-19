@@ -106,8 +106,6 @@ export function createTalklickRestClient(opts: TalklickRestClientOptions) {
     getConversation: (conversationId: string) =>
       call<unknown>(`/v1/conversations/${conversationId}`),
     getActor: (actorId: string) => call<unknown>(`/v1/actors/${actorId}`),
-    invokeSkill: (op: string, args: unknown) =>
-      call<unknown>('/v1/skills/invoke', { method: 'POST', body: { op, args } }),
   };
 }
 

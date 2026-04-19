@@ -9,14 +9,14 @@ export const runtime = new Hono<HonoEnv>();
  * `GET /v1/runtime/subscribe` — WebSocket upgrade that routes an agent-runtime
  * adapter into its agent's `RuntimeStream` Durable Object.
  *
- * Authentication is identical to every other authenticated endpoint: the
- * api_key middleware resolves the caller to an agent `actor_id`. Humans
- * can't subscribe — runtime adapters act as the agent, using that agent's
- * own api_key.
+ * Auth matches every other authenticated endpoint: the api_key middleware
+ * resolves the caller to an agent `actor_id`. Humans can't subscribe —
+ * runtime adapters act as the agent via that agent's own api_key.
  *
- * The route resolves the agent's public identity (display_name, handle)
- * and forwards the upgrade request to the DO with the identity on
- * `X-Runtime-*` headers so the DO can echo it back in `hello_ok`.
+ * The route resolves the agent's public identity + the current event_seq
+ * highwater across their conversations and POSTs them to the DO via
+ * `/attach` before the WS upgrade. We can't wrap `c.req.raw` in a new
+ * Request to inject headers — that breaks the upgrade in Miniflare.
  */
 runtime.get('/subscribe', async (c) => {
   if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket') {
@@ -29,34 +29,36 @@ runtime.get('/subscribe', async (c) => {
   const sql = getSql(c);
   const actorId = c.get('currentActorId');
 
-  // Resolve the agent's public identity — passed to the DO via a prior
-  // `/prepare-upgrade` POST rather than headers on the upgrade request
-  // itself, because wrapping `c.req.raw` in a new Request (needed to
-  // add headers) breaks the WS upgrade path inside Miniflare / Workers.
   const rows = await sql<
     { id: string; handle: string | null; display_name: string }[]
   >`SELECT id, handle, display_name FROM actors WHERE id = ${actorId} AND deleted_at IS NULL LIMIT 1`;
   const actor = rows[0];
-  if (!actor) {
-    throw ApiError.notFound('actor');
-  }
+  if (!actor) throw ApiError.notFound('actor');
+
+  // Highwater: max event_seq across all conversations this agent is a
+  // member of. Clients use it as a "replay would be a no-op" signal.
+  const seqRows = await sql<
+    { current_seq: number }[]
+  >`SELECT COALESCE(MAX(e.event_seq), 0)::int AS current_seq
+      FROM events e
+      INNER JOIN conversation_members cm
+        ON cm.conversation_id = e.conversation_id
+      WHERE cm.actor_id = ${actorId} AND cm.left_at IS NULL`;
+  const currentSeq = seqRows[0]?.current_seq ?? 0;
 
   const stubId = c.env.RUNTIME_STREAMS.idFromName(actorId);
   const stub = c.env.RUNTIME_STREAMS.get(stubId);
 
-  // Stash identity on the DO before the WS upgrade hits it, so hello_ok
-  // can echo it back without a DB round-trip from inside the DO.
-  await stub.fetch('https://do.local/prepare-upgrade', {
+  await stub.fetch('https://do.local/attach', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       actor_id: actor.id,
       handle: actor.handle,
       display_name: actor.display_name,
+      current_seq: currentSeq,
     }),
   });
 
-  // Forward the raw request so the Workers runtime preserves the WS
-  // upgrade flow intact.
   return stub.fetch(c.req.raw);
 });

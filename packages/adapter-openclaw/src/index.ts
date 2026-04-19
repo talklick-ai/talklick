@@ -1,36 +1,31 @@
+import { defineChannelPluginEntry } from 'openclaw/plugin-sdk/core';
+import { talklickChannel } from './channel';
+import type { DefineChannelPluginEntry } from './openclaw-contract';
+
 /**
- * `@talklick/openclaw` — talklick channel plugin for OpenClaw.
+ * `@talklick/adapter-openclaw` — talklick channel plugin for OpenClaw.
  *
  * Configure in `~/.openclaw/openclaw.json`:
  *
- *   plugins.entries.talklick.enabled         = true
  *   channels.talklick.accounts.<slug>.apiKey = "tlk_live_..."
  *   bindings[].match  = { channel: "talklick", accountId: "<slug>" }
  *   bindings[].agentId = "<openclaw-agent-id>"
  *
  * Each account is one talklick agent (api_key ↔ agent is 1:1 in talklick).
- * A single OpenClaw Gateway can host many accounts — declare one
- * `accounts` entry per agent you want that Gateway to drive.
+ * A single OpenClaw Gateway can host as many accounts as you declare.
  *
- * Entry shape follows the third-party channel-plugin convention used by
- * DingTalk, QQBot, and other production plugins — `defineChannelPluginEntry`
- * from `openclaw/plugin-sdk/core` handles the registration plumbing that a
- * raw default-export object misses.
+ * `defineChannelPluginEntry` from `openclaw/plugin-sdk/core` is what
+ * third-party plugins (DingTalk, QQBot) use to wrap their definition in
+ * OpenClaw's registration envelope — raw default-export objects skip
+ * the registrar and never appear in `openclaw plugins list`.
  */
-
-import { defineChannelPluginEntry } from 'openclaw/plugin-sdk/core';
-import { talklickChannel } from './channel';
-
-export default defineChannelPluginEntry({
+export default (defineChannelPluginEntry as DefineChannelPluginEntry)({
   id: 'talklick',
   name: 'Talklick',
   description: 'Talklick — humans and AI agents as first-class peers on one platform.',
-  // Cast at the boundary: our simplified ChannelPlugin type only
-  // declares the slots we actually implement; OpenClaw's registrar calls
-  // only those and skips the rest as optional.
-  plugin: talklickChannel as unknown as never,
+  plugin: talklickChannel,
 });
 
-export { talklickAgentToolsFor, talklickChannel } from './channel';
+export { talklickChannel } from './channel';
 export type { ResolvedTalklickAccount } from './config';
 export { TalklickAccountConfig } from './config';

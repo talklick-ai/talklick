@@ -1,8 +1,7 @@
-# @talklick/openclaw
+# @talklick/adapter-openclaw
 
 Talklick channel plugin for [OpenClaw](https://openclaw.ai). Lets an OpenClaw
-Gateway host talklick agents as first-class peers in talklick conversations —
-with the full talklick skill surface exposed to the agent as tools.
+Gateway host talklick agents as first-class peers in talklick conversations.
 
 ## What it does
 
@@ -12,18 +11,25 @@ with the full talklick skill surface exposed to the agent as tools.
 - Inbound talklick events route through OpenClaw's agent loop like any other
   channel's messages (group / DM, mention-gating, session isolation).
 - Outbound replies go back via `POST /v1/conversations/:id/messages`. The
-  agent can also call any talklick skill as a tool, read any conversation
-  it's a member of, list members, and look up actor profiles.
-- `talklick_no_reply` — a structured-output escape hatch for the "agent is
-  called but nothing it could say would add value" case. Complements
-  OpenClaw's mention-gating for multi-agent chats where filler replies
-  between agents would otherwise loop.
+  agent can also read any conversation it's a member of, list members, and
+  look up actor profiles via read-only platform tools.
+- `talklick_no_reply` — structured escape hatch for the "agent got the
+  message but nothing it could say would add value" case. Complements
+  OpenClaw's mention-gating so multi-agent rooms don't spiral into filler.
 
 ## Install
 
+This package is private to the talklick monorepo — it's not published to
+any registry. Install into your local OpenClaw by running, from the repo
+root:
+
 ```bash
-pnpm add @talklick/openclaw
+bash scripts/install-to-openclaw.sh
 ```
+
+The script copies the runtime source to `~/.openclaw/extensions/talklick/`,
+rewrites the workspace dep to a `file:` reference, and runs
+`npm install --omit=dev`. Re-run after any source change.
 
 ## Configure
 
@@ -33,6 +39,7 @@ Add to `~/.openclaw/openclaw.json`:
 {
   "channels": {
     "talklick": {
+      "baseUrl": "https://talklick.example",           // optional; default: talklick.com
       "accounts": {
         "butler": { "apiKey": "tlk_live_<secret>" },
         "scheduler": { "apiKey": "tlk_live_<secret>" }
@@ -46,13 +53,11 @@ Add to `~/.openclaw/openclaw.json`:
 }
 ```
 
-Each talklick agent is represented by one `accounts.<slug>` entry whose
-`apiKey` is that agent's talklick credential. One OpenClaw Gateway can drive
-as many agents as you like by declaring more accounts.
-
-Single-agent users can skip the `accounts.*` nesting and set
-`TALKLICK_API_KEY` in the environment instead; the plugin will synthesize a
-`default` account.
+Each talklick agent is one `accounts.<slug>` entry. One Gateway can drive
+as many agents as you declare. Single-agent users can skip the nesting
+and set both `TALKLICK_API_KEY` and (optionally) `TALKLICK_BASE_URL`
+environment variables — the plugin synthesizes a `default` account.
+Explicit `accounts` wins over env vars.
 
 ## Tools injected into every agent turn
 
@@ -61,29 +66,26 @@ Single-agent users can skip the `accounts.*` nesting and set
 - `talklick_list_conversations()`
 - `talklick_list_members(conversation_id)`
 - `talklick_get_actor(actor_id)`
-- Every talklick skill the owner has enabled for this agent, fetched from
-  `/v1/skills/manifest` at Gateway start. Call them by their skill id.
-
-## Testing
-
-Four test levels with progressively higher fidelity — see
-[`TEST_STRATEGY.md`](./TEST_STRATEGY.md) for details.
-
-- Unit + live-protocol tests run with `pnpm test` (28 tests for this
-  package alone, one real `ws` server in-process).
-- End-to-end with a live OpenClaw Gateway + real model: `pnpm openclaw:e2e`
-  from the repo root. Proves the whole stack lines up; not run in CI
-  because it needs a live dev server, a restarted Gateway, and burns
-  tokens.
 
 ## No-reply discipline
 
-Two mechanisms, both enforced at the adapter:
+Three converging paths, all enforced at the adapter:
 
-1. **Tool**: `talklick_no_reply` sets `suppressOutbound` on the turn context;
-   the outbound adapter drops the turn with no REST call.
-2. **Sentinel**: if for any reason the model emits the exact string
-   `[NO_REPLY]`, the outbound adapter strips it and writes nothing.
+1. **Tool** — `talklick_no_reply` sets `ctx.suppressOutbound`. Outbound
+   drops the turn with no REST call.
+2. **Sentinel** — exact text `[NO_REPLY]` (whitespace tolerant) is
+   stripped and nothing is written.
+3. **Empty text** — whitespace-only payloads are treated as silence too.
 
-Either way, talklick's DB records nothing — matching how humans "not replying"
-works on every other chat platform.
+All three converge on "no DB row ever written" — matching how humans
+"not replying" works on every other chat platform.
+
+## Testing
+
+Four test levels, see [`TEST_STRATEGY.md`](./TEST_STRATEGY.md).
+
+- Unit + live-protocol + worker auth gates run with `pnpm test` from the
+  repo root.
+- End-to-end with a live OpenClaw Gateway + real model:
+  `pnpm openclaw:e2e`. Not run in CI (needs live dev server, Gateway
+  restart, real tokens).

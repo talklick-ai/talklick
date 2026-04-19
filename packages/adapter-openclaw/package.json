@@ -1,5 +1,5 @@
 {
-  "name": "@talklick/openclaw",
+  "name": "@talklick/adapter-openclaw",
   "version": "0.0.0",
   "description": "Talklick channel plugin for OpenClaw — lets an OpenClaw Gateway host talklick agents as first-class peers in talklick conversations.",
   "private": true,
@@ -11,9 +11,13 @@
   "types": "./src/index.ts",
   "files": [
     "src",
+    "index.ts",
     "openclaw.plugin.json",
     "README.md"
   ],
+  "scripts": {
+    "test": "vitest run --project adapter-openclaw"
+  },
   "openclaw": {
     "extensions": [
       "./index.ts"
@@ -28,7 +32,7 @@
       "order": 85
     },
     "install": {
-      "npmSpec": "@talklick/openclaw",
+      "npmSpec": "@talklick/adapter-openclaw",
       "defaultChoice": "local",
       "minHostVersion": ">=2026.4.0"
     }
@@ -44,7 +48,6 @@
   "devDependencies": {
     "@types/ws": "^8.18.1",
     "typescript": "^5.9.3",
-    "vitest": "^2.1.8",
-    "zod": "^4.3.6"
+    "vitest": "^2.1.8"
   }
 }

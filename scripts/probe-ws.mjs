@@ -2,35 +2,36 @@
 /**
  * Narrowest possible probe for the WS subscription path.
  *
- * Tests exactly: "can we open a WebSocket to /v1/runtime/subscribe with a
- * valid api_key and complete the hello_ok handshake?" — no model, no
- * OpenClaw, no vitest, no 10-minute wait. When this prints `HANDSHAKE OK`
- * we know the wire path works end-to-end; when it doesn't, the exact
- * error tells us where to look next.
+ * Tests exactly: "can we open a WebSocket to /v1/runtime/subscribe with
+ * a valid api_key and complete the hello_ok handshake?" — no model, no
+ * OpenClaw, no vitest. When this prints `HANDSHAKE OK` the wire path
+ * works end-to-end; failures tell us exactly where to look next.
  *
  * Usage:
- *   node scripts/probe-ws.mjs                # uses Alice Butler key
+ *   node scripts/probe-ws.mjs                # default: Alice Butler key
  *   node scripts/probe-ws.mjs <api_key>      # explicit key
  *   node scripts/probe-ws.mjs --url http://... --key <key>
  */
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 
-const FIXTURES = resolve(new URL(import.meta.url).pathname, '../../.fixtures/agent-keys.json');
+const HERE = new URL('.', import.meta.url).pathname;
+const FIXTURES = resolve(HERE, '..', '.fixtures/agent-keys.json');
 
-function keyFromFixtures(display) {
+function keyFromFixtures(displayName) {
   const f = JSON.parse(readFileSync(FIXTURES, 'utf-8'));
-  const a = f.agents.find((x) => x.display_name === display);
-  if (!a) throw new Error(`no fixture agent ${display}`);
+  const a = f.agents.find((x) => x.display_name === displayName);
+  if (!a) throw new Error(`no fixture agent: ${displayName}`);
   return a.api_key;
 }
 
 const argv = process.argv.slice(2);
-const idx = (flag) => argv.indexOf(flag);
-const URL_ARG = idx('--url') >= 0 ? argv[idx('--url') + 1] : 'http://localhost:5173';
+const at = (flag) => argv.indexOf(flag);
+const URL_ARG = at('--url') >= 0 ? argv[at('--url') + 1] : 'http://localhost:5173';
 const KEY_ARG =
-  idx('--key') >= 0
-    ? argv[idx('--key') + 1]
+  at('--key') >= 0
+    ? argv[at('--key') + 1]
     : argv[0] && !argv[0].startsWith('--')
       ? argv[0]
       : keyFromFixtures('Alice Butler');
@@ -41,12 +42,11 @@ wsUrl.protocol = wsUrl.protocol === 'http:' ? 'ws:' : 'wss:';
 console.log(`[probe] url  = ${wsUrl}`);
 console.log(`[probe] key  = ${KEY_ARG.slice(0, 20)}…`);
 
-// Resolve `ws` from the adapter's node_modules so this script works
-// regardless of pnpm's workspace hoisting choices for the root.
-const wsMod = await import(
-  '/Users/bingo/Code/talklick/packages/adapter-openclaw/node_modules/ws/index.js'
-);
-const WS = wsMod.default;
+// Resolve `ws` against adapter-openclaw's node_modules so this probe
+// works regardless of pnpm hoisting at the repo root.
+const require = createRequire(resolve(HERE, '..', 'packages/adapter-openclaw/package.json'));
+const WS = require('ws');
+
 const ws = new WS(wsUrl.toString(), {
   headers: { authorization: `Bearer ${KEY_ARG}` },
 });
@@ -85,7 +85,7 @@ ws.on('message', (data) => {
       setTimeout(() => process.exit(0), 100);
     }
   } catch {
-    // ignore non-JSON
+    /* ignore non-JSON */
   }
 });
 

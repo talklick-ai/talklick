@@ -1,10 +1,5 @@
 {
   "id": "talklick",
   "version": "0.0.0",
-  "channels": ["talklick"],
-  "configSchema": {
-    "type": "object",
-    "additionalProperties": false,
-    "properties": {}
-  }
+  "channels": ["talklick"]
 }

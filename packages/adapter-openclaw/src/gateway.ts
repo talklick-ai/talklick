@@ -10,37 +10,37 @@ import {
 } from '@talklick/adapter-shared/runtime-protocol';
 import WS from 'ws';
 import type { ResolvedTalklickAccount } from './config';
-import type { ChannelGatewayAdapter, ChatType, InboundEnvelope } from './openclaw-contract';
+import { shouldSuppress } from './no-reply';
+import type {
+  ChannelGatewayAdapter,
+  ChannelRuntime,
+  ChatType,
+  InboundEnvelope,
+} from './openclaw-contract';
 import { clientFor } from './rest';
 
 /**
  * Long-lived WebSocket subscription to `wss://<base>/v1/runtime/subscribe`,
- * shaped to OpenClaw's real `ChannelGatewayAdapter` contract.
+ * wrapped to OpenClaw's `ChannelGatewayAdapter` contract. Follows the
+ * DingTalk third-party plugin convention: `startAccount` awaits first WS
+ * open, flips account status to `running`, then blocks for the account's
+ * lifetime. Returning earlier trips OpenClaw's connect-grace path and
+ * loops auto-restart.
  *
- *   - `startAccount(ctx)` — called once per account when the Gateway boots.
- *     Opens the WS, handshakes, then holds the connection for life. The
- *     runtime's `abortSignal` signals shutdown.
- *   - `stopAccount` — no-op; abortSignal is the canonical stop channel.
- *
- * Inbound flow (into the agent loop): on each `message.*` event we build a
- * `MsgContext`, resolve the agent route via `channelRuntime.routing`, record
- * the inbound into the session store via `channelRuntime.session`, then kick
- * off `channelRuntime.reply.dispatchReplyWithBufferedBlockDispatcher` with a
- * `deliver` callback that POSTs the model's reply back to talklick via REST.
- * Mirrors the pattern bundled channels (weixin) use — using only the public
- * `ChannelRuntimeSurface` contract so this stays host-version-tolerant.
- *
- * Outbound path inside `deliver` respects the same two no-reply
- * mechanisms our standalone outbound adapter uses: an upstream
- * `suppressOutbound` flag (reserved for tool-based silence — OpenClaw
- * will wire this via the `talklick_no_reply` tool as that plumbing
- * lands) and the `[NO_REPLY]` text sentinel stripped at the deliver
- * boundary.
+ * Inbound flow: each `message.*` event becomes a `MsgContext` via the
+ * runtime surface, then `channelRuntime.reply.dispatchReplyWithBufferedBlockDispatcher`
+ * runs an agent turn whose `deliver` callback POSTs the reply back to
+ * talklick via REST.
  */
 
-const CLIENT_NAME = '@talklick/openclaw';
+const CLIENT_NAME = '@talklick/adapter-openclaw';
 const CLIENT_VERSION = '0.0.0';
-const NO_REPLY_SENTINEL = /^\s*\[NO_REPLY\]\s*$/u;
+const FIRST_OPEN_TIMEOUT_MS = 15_000;
+
+interface GatewayLog {
+  info?: (m: string) => void;
+  warn?: (m: string) => void;
+}
 
 interface EventPayload {
   id: string;
@@ -58,16 +58,12 @@ function wsUrl(baseUrl: string): string {
   return u.toString();
 }
 
-function jitter(ms: number): number {
-  const spread = ms * RECONNECT_BACKOFF_JITTER;
-  return ms + (Math.random() * 2 - 1) * spread;
-}
-
 function backoffFor(attempt: number): number {
   const i = Math.min(attempt, RECONNECT_BACKOFF_MS.length - 1);
   const base =
     RECONNECT_BACKOFF_MS[i] ?? RECONNECT_BACKOFF_MS[RECONNECT_BACKOFF_MS.length - 1] ?? 1000;
-  return jitter(base);
+  const spread = base * RECONNECT_BACKOFF_JITTER;
+  return base + (Math.random() * 2 - 1) * spread;
 }
 
 function envelopeFromEvent(
@@ -75,11 +71,8 @@ function envelopeFromEvent(
   conversationType: ChatType,
   accountId: string,
 ): InboundEnvelope | null {
-  if (!event.type.startsWith('message.')) return null;
-  const text =
-    event.type === 'message.text'
-      ? String((event.payload as { content?: unknown } | null)?.content ?? '')
-      : `[${event.type}]`;
+  if (event.type !== 'message.text') return null;
+  const text = String((event.payload as { content?: unknown } | null)?.content ?? '');
   return {
     channel: 'talklick',
     accountId,
@@ -92,122 +85,164 @@ function envelopeFromEvent(
   };
 }
 
-export async function runConnection(params: {
+// ---------------------------------------------------------------------------
+// One attempt: open → handshake → deliver events until close
+// ---------------------------------------------------------------------------
+
+interface OpenOnceParams {
+  account: ResolvedTalklickAccount;
+  sinceSeq: number | undefined;
+  onFirstOpen: () => void;
+  onEvent: (env: InboundEnvelope, eventSeq: number) => void;
+  log?: GatewayLog;
+  abortSignal: AbortSignal;
+}
+
+/** Open one WebSocket attempt. Returns a promise that resolves when the
+ *  socket closes (normally or via abort) — never rejects. The `onFirstOpen`
+ *  callback fires exactly once per successful attempt. */
+function openOnce(params: OpenOnceParams): Promise<void> {
+  const { account, sinceSeq, onFirstOpen, onEvent, log, abortSignal } = params;
+
+  return new Promise<void>((resolve) => {
+    // `ws` package, not Node's built-in WebSocket — we need to set
+    // Authorization headers on the upgrade request, which the native
+    // constructor doesn't support.
+    const ws = new WS(wsUrl(account.baseUrl), {
+      headers: { authorization: `Bearer ${account.apiKey}` },
+    });
+    let readTimer: ReturnType<typeof setTimeout> | undefined;
+    let pingTimer: ReturnType<typeof setInterval> | undefined;
+    let settled = false;
+
+    const armReadTimeout = () => {
+      if (readTimer) clearTimeout(readTimer);
+      readTimer = setTimeout(() => {
+        try {
+          ws.close(1001, 'read timeout');
+        } catch {
+          /* already gone */
+        }
+      }, READ_TIMEOUT_MS);
+    };
+
+    const cleanup = () => {
+      if (readTimer) clearTimeout(readTimer);
+      if (pingTimer) clearInterval(pingTimer);
+      readTimer = undefined;
+      pingTimer = undefined;
+    };
+
+    const onAbort = () => {
+      try {
+        ws.close(1000, 'abort');
+      } catch {
+        /* already closed */
+      }
+    };
+    abortSignal.addEventListener('abort', onAbort, { once: true });
+
+    ws.on('open', () => {
+      const hello: ClientHello = {
+        type: 'hello',
+        protocol_version: RUNTIME_PROTOCOL_VERSION,
+        client: { name: CLIENT_NAME, version: CLIENT_VERSION },
+        ...(sinceSeq !== undefined ? { since_seq: sinceSeq } : {}),
+      };
+      ws.send(JSON.stringify(hello));
+      armReadTimeout();
+      pingTimer = setInterval(() => {
+        try {
+          ws.send(JSON.stringify({ type: 'pong', ts: Date.now() }));
+        } catch {
+          /* reconnect */
+        }
+      }, PING_INTERVAL_MS);
+      onFirstOpen();
+    });
+
+    ws.on('message', (raw) => {
+      armReadTimeout();
+      let frame: ServerFrame;
+      try {
+        frame = ServerFrameSchema.parse(JSON.parse(raw.toString()));
+      } catch {
+        return;
+      }
+      if (frame.type === 'event') {
+        const env = envelopeFromEvent(
+          frame.event as unknown as EventPayload,
+          frame.conversation_type,
+          account.accountId,
+        );
+        const seq = (frame.event as { event_seq?: number } | undefined)?.event_seq;
+        if (env && typeof seq === 'number') onEvent(env, seq);
+      } else if (frame.type === 'ping') {
+        try {
+          ws.send(JSON.stringify({ type: 'pong', ts: Date.now() }));
+        } catch {
+          /* closing */
+        }
+      } else if (frame.type === 'error') {
+        log?.warn?.(`[talklick:${account.accountId}] server error: ${frame.message}`);
+      }
+      // `hello_ok` and `gap` carry a `current_seq` but we advance our
+      // replay anchor from `event` frames only — that's what the server
+      // acknowledges on reconnect.
+    });
+
+    ws.on('close', (code, reason) => {
+      log?.warn?.(
+        `[talklick:${account.accountId}] WS closed code=${code} reason=${reason?.toString() || '(none)'}`,
+      );
+      cleanup();
+      abortSignal.removeEventListener('abort', onAbort);
+      if (!settled) {
+        settled = true;
+        resolve();
+      }
+    });
+    ws.on('error', (err) => {
+      log?.warn?.(`[talklick:${account.accountId}] WS error: ${err.message}`);
+    });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Reconnect loop (public — used directly by the live-protocol test)
+// ---------------------------------------------------------------------------
+
+export interface RunConnectionParams {
   account: ResolvedTalklickAccount;
   abortSignal: AbortSignal;
   onInbound: (env: InboundEnvelope) => void | Promise<void>;
-  log?: { info?: (m: string) => void; warn?: (m: string) => void };
-}): Promise<void> {
-  const { account, abortSignal, onInbound, log } = params;
+  onFirstOpen?: () => void;
+  log?: GatewayLog;
+}
+
+export async function runConnection(params: RunConnectionParams): Promise<void> {
+  const { account, abortSignal, onInbound, onFirstOpen, log } = params;
   let attempt = 0;
   let lastSeenSeq: number | undefined;
+  let firstOpenFired = false;
 
   while (!abortSignal.aborted) {
-    await new Promise<void>((resolve) => {
-      // Use the `ws` package (not Node's built-in `WebSocket`) because our
-      // handshake requires a Bearer `Authorization` header — Node's native
-      // WebSocket constructor has no way to set arbitrary request headers.
-      // `ws` accepts them via the options argument.
-      const ws = new WS(wsUrl(account.baseUrl), {
-        headers: {
-          authorization: `Bearer ${account.apiKey}`,
-        },
-      });
-      let readTimer: ReturnType<typeof setTimeout> | undefined;
-      let pingTimer: ReturnType<typeof setInterval> | undefined;
-      let settled = false;
-
-      const armReadTimeout = () => {
-        if (readTimer) clearTimeout(readTimer);
-        readTimer = setTimeout(() => {
-          try {
-            ws.close(1001, 'read timeout');
-          } catch {
-            /* already gone */
-          }
-        }, READ_TIMEOUT_MS);
-      };
-
-      const cleanup = () => {
-        if (readTimer) clearTimeout(readTimer);
-        if (pingTimer) clearInterval(pingTimer);
-        readTimer = undefined;
-        pingTimer = undefined;
-      };
-
-      const onAbort = () => {
-        try {
-          ws.close(1000, 'abort');
-        } catch {
-          /* already closed */
-        }
-      };
-      abortSignal.addEventListener('abort', onAbort, { once: true });
-
-      ws.on('open', () => {
+    await openOnce({
+      account,
+      sinceSeq: lastSeenSeq,
+      abortSignal,
+      log,
+      onFirstOpen: () => {
         attempt = 0;
-        const hello: ClientHello = {
-          type: 'hello',
-          protocol_version: RUNTIME_PROTOCOL_VERSION,
-          client: { name: CLIENT_NAME, version: CLIENT_VERSION },
-          ...(lastSeenSeq !== undefined ? { since_seq: lastSeenSeq } : {}),
-        };
-        ws.send(JSON.stringify(hello));
-        armReadTimeout();
-        pingTimer = setInterval(() => {
-          try {
-            ws.send(JSON.stringify({ type: 'pong', ts: Date.now() }));
-          } catch {
-            /* reconnect */
-          }
-        }, PING_INTERVAL_MS);
-        log?.info?.(`[talklick:${account.accountId}] subscribed to ${account.baseUrl}`);
-      });
-
-      ws.on('message', (raw) => {
-        armReadTimeout();
-        let frame: ServerFrame;
-        try {
-          frame = ServerFrameSchema.parse(JSON.parse(raw.toString()));
-        } catch {
-          return;
+        if (!firstOpenFired) {
+          firstOpenFired = true;
+          onFirstOpen?.();
         }
-        if (frame.type === 'event') {
-          const env = envelopeFromEvent(
-            frame.event as unknown as EventPayload,
-            frame.conversation_type,
-            account.accountId,
-          );
-          if (env) void onInbound(env);
-          const seq = (frame.event as { event_seq?: number } | undefined)?.event_seq;
-          if (typeof seq === 'number') lastSeenSeq = seq;
-        } else if (frame.type === 'gap' || frame.type === 'hello_ok') {
-          lastSeenSeq = frame.current_seq;
-        } else if (frame.type === 'ping') {
-          try {
-            ws.send(JSON.stringify({ type: 'pong', ts: Date.now() }));
-          } catch {
-            /* closing */
-          }
-        } else if (frame.type === 'error') {
-          log?.warn?.(`[talklick:${account.accountId}] server error: ${frame.message}`);
-        }
-      });
-
-      ws.on('close', (code, reason) => {
-        log?.warn?.(
-          `[talklick:${account.accountId}] WS closed code=${code} reason=${reason?.toString() || '(none)'}`,
-        );
-        cleanup();
-        abortSignal.removeEventListener('abort', onAbort);
-        if (!settled) {
-          settled = true;
-          resolve();
-        }
-      });
-      ws.on('error', (err) => {
-        log?.warn?.(`[talklick:${account.accountId}] WS error: ${err.message}`);
-      });
+      },
+      onEvent: (env, seq) => {
+        lastSeenSeq = seq;
+        void onInbound(env);
+      },
     });
 
     if (abortSignal.aborted) return;
@@ -219,52 +254,6 @@ export async function runConnection(params: {
 // ---------------------------------------------------------------------------
 // OpenClaw-contract bridging
 // ---------------------------------------------------------------------------
-
-interface RoutingSurface {
-  resolveAgentRoute: (params: {
-    cfg: unknown;
-    channel: string;
-    accountId: string;
-    peer: { kind: ChatType; id: string };
-  }) => { agentId?: string; sessionKey?: string; mainSessionKey?: string };
-}
-
-interface ReplySurface {
-  finalizeInboundContext: (ctx: Record<string, unknown>) => Record<string, unknown>;
-  dispatchReplyWithBufferedBlockDispatcher: (params: {
-    ctx: Record<string, unknown>;
-    cfg: unknown;
-    dispatcherOptions: {
-      deliver: (
-        payload: { text?: string; mediaUrls?: string[] },
-        info: { kind: string },
-      ) => Promise<void>;
-      onSkip?: (params: { reason: string }) => void;
-      onError?: (err: unknown) => void;
-    };
-  }) => Promise<unknown>;
-}
-
-interface SessionSurface {
-  resolveStorePath?: (store: unknown, params: { agentId?: string }) => string;
-  recordInboundSession?: (params: {
-    storePath: string;
-    sessionKey?: string;
-    ctx: Record<string, unknown>;
-    updateLastRoute?: {
-      sessionKey?: string;
-      channel: string;
-      to?: string;
-      accountId?: string;
-    };
-  }) => Promise<void>;
-}
-
-interface TalklickChannelRuntime {
-  routing?: RoutingSurface;
-  reply?: ReplySurface;
-  session?: SessionSurface;
-}
 
 /** Build the minimal MsgContext OpenClaw's dispatch path expects. */
 function buildMsgContext(env: InboundEnvelope, sessionKey: string | undefined) {
@@ -278,31 +267,26 @@ function buildMsgContext(env: InboundEnvelope, sessionKey: string | undefined) {
     To: env.peer.id,
     MessageSid: env.messageId,
     AccountId: env.accountId,
-    ChatType: env.peer.kind === 'group' ? 'group' : 'direct',
+    ChatType: env.peer.kind,
     IsGroup: env.peer.kind === 'group',
     ...(env.replyToMessageId ? { ReplyToId: env.replyToMessageId } : {}),
     ...(sessionKey ? { SessionKey: sessionKey } : {}),
-    CommandAuthorized: true,
+    // `CommandAuthorized` is deliberately not set — we declare
+    // `nativeCommands: false` in capabilities, so there's no command
+    // plane here to authorize. Leaving it unset defers to OpenClaw's
+    // default (non-authorized), matching the channel's capability claim.
   };
 }
 
-/**
- * Turn a single talklick inbound event into an agent turn. Called from
- * within `startAccount`'s WS loop. Short-circuits if the runtime surface
- * we need isn't on the context — in that case we still get the
- * protocol-level subscription working, just without triggering model
- * calls (the Gateway logs the missing runtime, and no reply is produced).
- */
 async function handleInbound(params: {
   env: InboundEnvelope;
   account: ResolvedTalklickAccount;
   cfg: unknown;
-  channelRuntime: TalklickChannelRuntime;
-  log?: { info?: (m: string) => void; warn?: (m: string) => void };
+  channelRuntime: ChannelRuntime;
+  log?: GatewayLog;
 }): Promise<void> {
   const { env, account, cfg, channelRuntime, log } = params;
-  const routing = channelRuntime.routing;
-  const reply = channelRuntime.reply;
+  const { routing, reply, session } = channelRuntime;
   if (!routing || !reply) {
     log?.warn?.(`[talklick:${account.accountId}] channelRuntime missing routing/reply surface`);
     return;
@@ -323,11 +307,6 @@ async function handleInbound(params: {
 
   const msgCtx = buildMsgContext(env, route.sessionKey);
 
-  // Record the inbound into the agent's session store if that surface is
-  // available. Without it the agent loop may still be able to reply based
-  // on the single inbound payload but won't have persistent history. Best-
-  // effort; a failure here is logged and we proceed.
-  const session = channelRuntime.session;
   if (session?.resolveStorePath && session.recordInboundSession) {
     try {
       const storePath = session.resolveStorePath(
@@ -359,11 +338,11 @@ async function handleInbound(params: {
       cfg,
       dispatcherOptions: {
         deliver: async (payload) => {
-          const text = (payload.text ?? '').trim();
-          if (!text || NO_REPLY_SENTINEL.test(text)) {
+          if (shouldSuppress({ accountId: account.accountId, peer: env.peer }, payload)) {
             log?.info?.(`[talklick:${account.accountId}] reply suppressed for ${env.messageId}`);
             return;
           }
+          const text = (payload.text ?? '').trim();
           await client.sendMessage(env.peer.id, {
             type: 'message.text',
             payload: { content: text, formatting: 'plain' },
@@ -387,83 +366,52 @@ async function handleInbound(params: {
 }
 
 export const talklickGatewayAdapter: ChannelGatewayAdapter<ResolvedTalklickAccount> = {
-  /**
-   * `startAccount` kicks the subscription off in the background, flips
-   * the account status to `running`, and returns an `{ stop }` handle
-   * immediately — matching the DingTalk / QQBot third-party convention.
-   * The gateway uses this returned stop to tear us down on reload /
-   * shutdown. Blocking here (or fire-and-forgetting without a handle)
-   * both leave the account stuck at `configured, not running`.
-   */
   async startAccount(ctx) {
-    const channelRuntime = ctx.channelRuntime as TalklickChannelRuntime | undefined;
     const patchStatus = (patch: Record<string, unknown>) => {
-      const current = (ctx.getStatus?.() as unknown as Record<string, unknown> | undefined) ?? {
-        accountId: ctx.accountId,
-      };
-      (ctx.setStatus as unknown as (next: Record<string, unknown>) => void)({
-        ...current,
-        accountId: ctx.accountId,
-        ...patch,
-      });
+      ctx.setStatus({ ...(ctx.getStatus?.() ?? {}), accountId: ctx.accountId, ...patch });
     };
 
     patchStatus({ lastStartAt: Date.now(), configured: true, enabled: true });
 
-    // Mirror DingTalk's startAccount lifecycle: await first WS open, flip
-    // status to running, then block on a `nativeStopPromise` for the
-    // account's lifetime. startAccount returns only when that promise
-    // resolves (via `ctx.abortSignal` abort or the returned `stop()`
-    // handle being invoked). Returning earlier trips the gateway's
-    // channel-connect-grace path and loops auto-restart.
     const localAbort = new AbortController();
     const composedSignal = AbortSignal.any([ctx.abortSignal, localAbort.signal]);
     let stopped = false;
-    let nativeStopResolve: (() => void) | undefined;
-    const nativeStopPromise = new Promise<void>((resolve) => {
-      nativeStopResolve = resolve;
+    let onLifetimeEnd: (() => void) | undefined;
+    const lifetimeEnded = new Promise<void>((resolve) => {
+      onLifetimeEnd = resolve;
     });
-    const stopClient = () => {
+    const stop = () => {
       if (stopped) return;
       stopped = true;
       localAbort.abort();
-      nativeStopResolve?.();
+      onLifetimeEnd?.();
       patchStatus({ running: false, connected: false, lastStopAt: Date.now() });
     };
-    composedSignal.addEventListener('abort', stopClient, { once: true });
+    composedSignal.addEventListener('abort', stop, { once: true });
 
-    let firstOpenResolve: (() => void) | undefined;
-    let firstOpenReject: ((err: Error) => void) | undefined;
-    const firstOpenReady = new Promise<void>((resolve, reject) => {
-      firstOpenResolve = resolve;
-      firstOpenReject = reject;
+    let onFirstOpenResolve: (() => void) | undefined;
+    let onFirstOpenReject: ((err: Error) => void) | undefined;
+    const firstOpen = new Promise<void>((resolve, reject) => {
+      onFirstOpenResolve = resolve;
+      onFirstOpenReject = reject;
     });
-    const openTimeout = setTimeout(
-      () => firstOpenReject?.(new Error('timed out waiting for WS open')),
-      15_000,
+    const firstOpenTimeout = setTimeout(
+      () => onFirstOpenReject?.(new Error('timed out waiting for WS open')),
+      FIRST_OPEN_TIMEOUT_MS,
     );
 
-    const wrappedLog = {
-      info: (m: string) => {
-        ctx.log?.info?.(m);
-        if (m.includes('subscribed to')) {
-          clearTimeout(openTimeout);
-          firstOpenResolve?.();
-        }
-      },
-      warn: (m: string) => ctx.log?.warn?.(m),
-    };
-
-    // Kick the subscription off. `runConnection` only resolves on abort,
-    // so we wrap it in a .finally to fire nativeStopResolve when the
-    // connection loop ends for any reason.
-    const runPromise = runConnection({
+    // Kick subscription off. `runConnection` resolves only on abort.
+    runConnection({
       account: ctx.account,
       abortSignal: composedSignal,
-      log: wrappedLog,
+      log: ctx.log,
+      onFirstOpen: () => {
+        clearTimeout(firstOpenTimeout);
+        onFirstOpenResolve?.();
+      },
       onInbound: async (env) => {
         patchStatus({ lastEventAt: Date.now(), lastInboundAt: Date.now() });
-        if (!channelRuntime) {
+        if (!ctx.channelRuntime) {
           ctx.log?.info?.(
             `[talklick:${ctx.accountId}] inbound ${env.messageId} (no channelRuntime — skipping dispatch)`,
           );
@@ -473,25 +421,25 @@ export const talklickGatewayAdapter: ChannelGatewayAdapter<ResolvedTalklickAccou
           env,
           account: ctx.account,
           cfg: ctx.cfg,
-          channelRuntime,
+          channelRuntime: ctx.channelRuntime,
           log: ctx.log,
         });
       },
-    }).finally(() => {
-      nativeStopResolve?.();
-    });
-    // Attach a catch so an uncaught rejection from runConnection never
-    // escapes as a process-level warning. We intentionally ignore the
-    // error; reconnect is already handled inside runConnection.
-    runPromise.catch(() => {});
+    })
+      .catch(() => {
+        /* reconnect + log handled inside runConnection */
+      })
+      .finally(() => {
+        onLifetimeEnd?.();
+      });
 
     try {
-      await firstOpenReady;
+      await firstOpen;
     } catch (err) {
       ctx.log?.warn?.(
         `[talklick:${ctx.accountId}] startAccount: first-open wait failed: ${(err as Error).message}`,
       );
-      stopClient();
+      stop();
       throw err;
     }
 
@@ -506,18 +454,16 @@ export const talklickGatewayAdapter: ChannelGatewayAdapter<ResolvedTalklickAccou
       lastEventAt: Date.now(),
     });
 
-    // Stay pending for the lifetime of the account.
-    await nativeStopPromise;
-
-    return {
-      stop: stopClient,
-    };
+    // Stay pending for the lifetime of the account — matches DingTalk
+    // third-party convention. Returning earlier would trip the gateway's
+    // connect-grace path and loop auto-restart.
+    await lifetimeEnded;
+    return { stop };
   },
 
-  async stopAccount(_ctx) {
-    // `abortSignal` on the context OpenClaw passed to `startAccount` is
-    // the canonical stop channel; by the time `stopAccount` runs, the
-    // abort should already have fired. No-op here keeps us idempotent.
-    return;
+  async stopAccount() {
+    // `abortSignal` on the gateway context is the canonical stop channel;
+    // by the time this runs, the abort has already fired. No-op keeps us
+    // idempotent across OpenClaw's reload paths.
   },
 };

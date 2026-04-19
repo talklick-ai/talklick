@@ -10,7 +10,12 @@ describe('talklickChannel', () => {
   it('declares the expected plugin shape', () => {
     expect(talklickChannel.id).toBe('talklick');
     expect(talklickChannel.meta.label).toBe('Talklick');
-    expect(talklickChannel.capabilities.supportsGroups).toBe(true);
+    expect(talklickChannel.capabilities.chatTypes).toEqual(['direct', 'group']);
+    expect(talklickChannel.capabilities.reactions).toBe(true);
+    expect(talklickChannel.capabilities.media).toBe(true);
+    expect(talklickChannel.capabilities.threads).toBe(false);
+    expect(talklickChannel.capabilities.nativeCommands).toBe(false);
+    expect(talklickChannel.reload).toEqual({ configPrefixes: ['channels.talklick'] });
     expect(typeof talklickChannel.config.listAccountIds).toBe('function');
     expect(typeof talklickChannel.gateway.startAccount).toBe('function');
     expect(typeof talklickChannel.outbound.send).toBe('function');
@@ -20,20 +25,29 @@ describe('talklickChannel', () => {
     expect(talklickChannel.agentTools).toBeDefined();
   });
 
-  it('agentTools factory returns at least the no-reply escape hatch', () => {
+  it('agentTools factory returns the no-reply + 4 platform tools when configured', () => {
     process.env.TALKLICK_API_KEY = 'tlk_live_xxx';
     const factory = talklickChannel.agentTools;
-    if (typeof factory !== 'function') throw new Error('expected factory');
+    if (typeof factory !== 'function') throw new Error('expected a factory');
     const tools = factory({ cfg: {} });
     const names = tools.map((t) => t.name);
-    expect(names).toContain('talklick_no_reply');
-    expect(names).toContain('talklick_read_conversation');
-    expect(names).toContain('talklick_list_conversations');
-    expect(names).toContain('talklick_list_members');
-    expect(names).toContain('talklick_get_actor');
+    expect(names).toEqual([
+      'talklick_no_reply',
+      'talklick_read_conversation',
+      'talklick_list_conversations',
+      'talklick_list_members',
+      'talklick_get_actor',
+    ]);
   });
 
-  it('agentPrompt hints include the no_reply contract for the model', () => {
+  it('agentTools factory degrades to just no-reply when unconfigured', () => {
+    const factory = talklickChannel.agentTools;
+    if (typeof factory !== 'function') throw new Error('expected a factory');
+    const tools = factory({ cfg: {} });
+    expect(tools.map((t) => t.name)).toEqual(['talklick_no_reply']);
+  });
+
+  it('agentPrompt hints pin the no-reply contract for the model', () => {
     const hints = talklickChannel.agentPrompt?.inboundFormattingHints?.({});
     expect(hints).not.toBeNull();
     const rulesJoined = (hints?.rules ?? []).join(' | ');
@@ -41,7 +55,7 @@ describe('talklickChannel', () => {
     expect(rulesJoined).toContain('[NO_REPLY]');
   });
 
-  it('messaging.parseTarget parses account:conv and bare conv forms', () => {
+  it('messaging.parseTarget handles account:conv and bare conv forms', () => {
     expect(talklickChannel.messaging.parseTarget('conv_abc')).toEqual({
       accountId: 'default',
       peer: { kind: 'group', id: 'conv_abc' },
