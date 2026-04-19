@@ -17,7 +17,7 @@
     "test": "pnpm db:reset && vitest run",
     "test:skills": "python3 -m unittest discover -s skills/talklick/scripts/tests -t skills/talklick/scripts -v",
     "lint": "biome check --write .",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p worker/tsconfig.json && tsc --noEmit -p e2e/tsconfig.json && tsc --noEmit -p packages/adapter-shared/tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p worker/tsconfig.json && tsc --noEmit -p e2e/tsconfig.json && tsc --noEmit -p packages/adapter-shared/tsconfig.json && tsc --noEmit -p packages/adapter-openclaw/tsconfig.json",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm test:skills",
     "db:push": "tsx worker/db/push.ts",
     "db:seed": "tsx worker/db/seed.ts",

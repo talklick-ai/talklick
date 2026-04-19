@@ -11,6 +11,7 @@ import { getSql } from '../lib/db-context';
 import { appendEvent, listEvents, requireActiveMember, requireLivePeer } from '../services/events';
 import { dispatchPushForEvent } from '../services/push-dispatch';
 import { broadcastEventToRoom } from '../services/room-broadcast';
+import { broadcastEventToAgentRuntimes } from '../services/runtime-broadcast';
 
 export const conversationEvents = new Hono<HonoEnv>();
 
@@ -115,6 +116,49 @@ conversationEvents.post('/:id/messages', async (c) => {
   });
 
   c.executionCtx.waitUntil(broadcastEventToRoom(c.env, id, result.eventSeq).catch(() => undefined));
+
+  // Fan out to agent-runtime WebSockets (OpenClaw et al.) in parallel with
+  // the SPA broadcast. Every agent member except the sender gets the event.
+  c.executionCtx.waitUntil(
+    broadcastEventToAgentRuntimes(
+      c.env,
+      {
+        listAgentRecipients: async (convId, excludeActorId) => {
+          const rows = await sql<{ actor_id: string }[]>`
+            SELECT cm.actor_id FROM conversation_members cm
+              INNER JOIN actors a ON a.id = cm.actor_id
+              WHERE cm.conversation_id = ${convId}
+                AND cm.left_at IS NULL
+                AND cm.actor_id <> ${excludeActorId}
+                AND a.type = 'agent'
+                AND a.deleted_at IS NULL`;
+          return rows.map((r) => r.actor_id);
+        },
+        loadEventShape: async (eventId) => {
+          const rows = await sql<
+            {
+              id: string;
+              event_seq: number;
+              conversation_id: string;
+              conversation_type: 'direct' | 'group';
+              type: string;
+              actor_id: string;
+              payload: unknown;
+              in_reply_to_event_id: string | null;
+              created_at: string;
+            }[]
+          >`SELECT e.id, e.event_seq, e.conversation_id, c.type AS conversation_type,
+                   e.type, e.actor_id, e.payload, e.in_reply_to_event_id, e.created_at
+              FROM events e
+              INNER JOIN conversations c ON c.id = e.conversation_id
+              WHERE e.id = ${eventId} LIMIT 1`;
+          const row = rows[0];
+          return row ? { ...row, event_seq: Number(row.event_seq) } : null;
+        },
+      },
+      { conversationId: id, senderActorId: actorId, eventId: result.eventId },
+    ).catch(() => undefined),
+  );
 
   return c.json(
     { event_id: result.eventId, event_seq: result.eventSeq, created_at: result.createdAt },

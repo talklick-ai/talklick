@@ -1,0 +1,34 @@
+{
+  "name": "@talklick/openclaw",
+  "version": "0.0.0",
+  "description": "Talklick channel plugin for OpenClaw — lets an OpenClaw Gateway host talklick agents as first-class peers in talklick conversations.",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./channel": "./src/channel.ts"
+  },
+  "types": "./src/index.ts",
+  "files": [
+    "src",
+    "openclaw.plugin.json",
+    "README.md"
+  ],
+  "openclaw": {
+    "channel": {
+      "id": "talklick"
+    }
+  },
+  "peerDependencies": {
+    "openclaw": ">=2026.4.0",
+    "zod": "^4.3.6"
+  },
+  "dependencies": {
+    "@talklick/adapter-shared": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.8",
+    "zod": "^4.3.6"
+  }
+}
