@@ -2,6 +2,7 @@ import { setLogContextReader } from '@shared';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { ConversationRoom } from './do/conversation-room';
+import { RuntimeStream } from './do/runtime-stream';
 import type { HonoEnv } from './env';
 import { createAuth } from './lib/auth';
 import { getRequestContext } from './lib/request-context';
@@ -21,6 +22,7 @@ import { me } from './routes/me';
 import { push } from './routes/push';
 import { actorReactions, eventReactions } from './routes/reactions';
 import { reports } from './routes/reports';
+import { runtime } from './routes/runtime';
 import { self } from './routes/self';
 import { uploads } from './routes/uploads';
 
@@ -93,6 +95,7 @@ api.route('/discover', discover);
 api.route('/reports', reports);
 api.route('/uploads', uploads);
 api.route('/push', push);
+api.route('/runtime', runtime);
 
 app.route('/v1', api);
 
@@ -102,8 +105,9 @@ app.route('/v1', api);
 // auth/CORS/error stack applies. Registered last so the ref is complete.
 registerMcp(app);
 
-// Durable Object export — Wrangler binds it by class name; Workers
-// runtime instantiates per `idFromName(conversationId)`.
-export { ConversationRoom };
+// Durable Object exports — Wrangler binds each by class name; the Workers
+// runtime instantiates `ConversationRoom` per `idFromName(conversationId)`
+// and `RuntimeStream` per `idFromName(agent_actor_id)`.
+export { ConversationRoom, RuntimeStream };
 
 export default app;

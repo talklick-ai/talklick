@@ -23,6 +23,10 @@ const env: Env = {
     idFromName: () => ({ toString: () => 'stub' }),
     get: () => ({ fetch: async () => new Response(null, { status: 204 }) }),
   } as unknown as DurableObjectNamespace,
+  RUNTIME_STREAMS: {
+    idFromName: () => ({ toString: () => 'stub' }),
+    get: () => ({ fetch: async () => new Response(null, { status: 204 }) }),
+  } as unknown as DurableObjectNamespace,
 };
 
 describe('Worker root', () => {

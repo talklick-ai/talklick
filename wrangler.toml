@@ -61,6 +61,16 @@ preview_bucket_name = "talklick-uploads-preview"
 name = "CONVERSATION_ROOMS"
 class_name = "ConversationRoom"
 
+# Per-agent Durable Object — holds open WebSockets for agent-runtime adapters
+# (OpenClaw, Letta, etc.) subscribed on behalf of one agent. Hibernated too.
+[[durable_objects.bindings]]
+name = "RUNTIME_STREAMS"
+class_name = "RuntimeStream"
+
 [[migrations]]
 tag = "v1-do"
 new_sqlite_classes = ["ConversationRoom"]
+
+[[migrations]]
+tag = "v2-runtime-streams"
+new_sqlite_classes = ["RuntimeStream"]

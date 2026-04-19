@@ -51,6 +51,9 @@ export interface Env {
   UPLOADS: R2Bucket;
   /** Per-conversation Durable Object — holds open WebSockets for live fan-out. */
   CONVERSATION_ROOMS: DurableObjectNamespace;
+  /** Per-agent Durable Object — holds open WebSockets for agent-runtime
+   *  adapters (OpenClaw, Letta, etc.) subscribed on behalf of one agent. */
+  RUNTIME_STREAMS: DurableObjectNamespace;
 }
 
 /**

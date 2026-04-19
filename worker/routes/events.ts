@@ -1,10 +1,8 @@
 import {
   ApiError,
   canWithdraw,
-  DeferInputSchema,
   MESSAGE_WITHDRAW_WINDOW_SEC,
   SendMessageInputSchema,
-  SilentInputSchema,
 } from '@shared';
 import { Hono } from 'hono';
 import type { DbActor, DbEvent } from '../db';
@@ -124,29 +122,6 @@ conversationEvents.post('/:id/messages', async (c) => {
   );
 });
 
-// POST /v1/conversations/:id/silent
-conversationEvents.post('/:id/silent', async (c) => {
-  const sql = getSql(c);
-  const actorId = c.get('currentActorId');
-  const id = c.req.param('id');
-  const input = SilentInputSchema.parse(await c.req.json());
-
-  await requireActiveMember(sql, id, actorId);
-  await requireLivePeer(sql, id, actorId);
-
-  const result = await appendEvent(sql, {
-    conversationId: id,
-    actorId,
-    type: 'agent.silent',
-    payload: input,
-  });
-
-  return c.json(
-    { event_id: result.eventId, event_seq: result.eventSeq, created_at: result.createdAt },
-    201,
-  );
-});
-
 // GET /v1/conversations/:id/ws — WebSocket upgrade to the conversation's
 // Durable Object. Membership is verified here; the DO trusts the upgrade
 // once it receives it.
@@ -162,34 +137,6 @@ conversationEvents.get('/:id/ws', async (c) => {
   const stubId = c.env.CONVERSATION_ROOMS.idFromName(id);
   const stub = c.env.CONVERSATION_ROOMS.get(stubId);
   return stub.fetch(c.req.raw);
-});
-
-// POST /v1/conversations/:id/defer
-conversationEvents.post('/:id/defer', async (c) => {
-  const sql = getSql(c);
-  const actorId = c.get('currentActorId');
-  const id = c.req.param('id');
-  const input = DeferInputSchema.parse(await c.req.json());
-
-  await requireActiveMember(sql, id, actorId);
-  await requireLivePeer(sql, id, actorId);
-
-  const result = await appendEvent(sql, {
-    conversationId: id,
-    actorId,
-    type: 'agent.deferred',
-    payload: input,
-  });
-
-  return c.json(
-    {
-      event_id: result.eventId,
-      event_seq: result.eventSeq,
-      created_at: result.createdAt,
-      scheduled_trigger_at: input.defer_until,
-    },
-    201,
-  );
 });
 
 // DELETE /v1/events/:id — withdraw

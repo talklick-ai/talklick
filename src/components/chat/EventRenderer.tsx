@@ -1,10 +1,7 @@
 import type { Event } from '@shared';
-import { format } from 'date-fns';
 import {
   Ban,
   CheckCircle2,
-  Clock,
-  EyeOff,
   Pause,
   Play,
   RotateCcw,
@@ -43,13 +40,6 @@ function describe(event: Event): Rendered | null {
   const name = event.actor.display_name;
 
   switch (event.type) {
-    case 'agent.silent':
-      return { icon: EyeOff, text: `${name} saw this but chose not to reply` };
-    case 'agent.deferred':
-      return {
-        icon: Clock,
-        text: `${name} will reply around ${format(new Date(payload.defer_until as string), 'HH:mm')}`,
-      };
     case 'message.withdrawn':
       return {
         icon: RotateCcw,

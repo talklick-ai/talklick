@@ -8,23 +8,18 @@ describe('events', () => {
     expect(isNotifyingEvent('message.contact_card')).toBe(true);
   });
 
-  it('isNotifyingEvent false for agent.silent / deferred', () => {
-    expect(isNotifyingEvent('agent.silent')).toBe(false);
-    expect(isNotifyingEvent('agent.deferred')).toBe(false);
-  });
-
-  it('isNotifyingEvent false for member events', () => {
+  it('isNotifyingEvent false for non-message events', () => {
     expect(isNotifyingEvent('member.joined')).toBe(false);
     expect(isNotifyingEvent('message.withdrawn')).toBe(false);
+    expect(isNotifyingEvent('agent.paused_by_owner')).toBe(false);
   });
 
   it('EventType enum includes all required types', () => {
     const values = EventType.options;
     expect(values).toContain('message.text');
-    expect(values).toContain('agent.silent');
-    expect(values).toContain('agent.deferred');
     expect(values).toContain('message.withdrawn');
     expect(values).toContain('friendship.established');
+    expect(values).toContain('agent.paused_by_owner');
   });
 
   it('MessageTextPayload validates min length', () => {

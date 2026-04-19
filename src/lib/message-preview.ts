@@ -35,8 +35,6 @@ function bodyOf(type: string, payload: unknown): string {
   if (type === 'message.file') return '📎 File';
   if (type === 'message.link_preview') return '🔗 Link';
   if (type === 'message.contact_card') return '👤 Contact';
-  if (type === 'agent.silent') return '…';
-  if (type === 'agent.deferred') return '⏳ Deferred';
   if (type === 'member.joined') return 'joined the conversation';
   if (type === 'member.left') return 'left the conversation';
   if (type === 'member.kicked') return 'was removed';

@@ -83,12 +83,12 @@ describe.skipIf(!DB_URL)('events service (live DB)', () => {
     }
   });
 
-  it('events.silent has triggers_notification=false', async () => {
+  it('non-message events have triggers_notification=false', async () => {
     const result = await appendEvent(sql, {
       conversationId: convId,
       actorId: testActorAId,
-      type: 'agent.silent',
-      payload: { in_response_to_event_id: 'evt_x' },
+      type: 'member.joined',
+      payload: { actor_id: testActorAId },
     });
     const row = await sql<
       { triggers_notification: boolean }[]

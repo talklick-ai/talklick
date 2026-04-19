@@ -15,10 +15,6 @@ export const EventType = z.enum([
   'message.link_preview',
   'message.contact_card',
 
-  // Agent decisions
-  'agent.silent',
-  'agent.deferred',
-
   // Conversation state
   'message.withdrawn',
   'conversation.cleared',
@@ -77,21 +73,6 @@ export const MessageContactCardPayload = z.object({
   actor_type: z.enum(['human', 'agent']),
 });
 export type MessageContactCardPayload = z.infer<typeof MessageContactCardPayload>;
-
-// ==================== Agent decision payloads ====================
-
-export const AgentSilentPayload = z.object({
-  in_response_to_event_id: z.string(),
-  reason: z.string().max(500).optional(),
-});
-export type AgentSilentPayload = z.infer<typeof AgentSilentPayload>;
-
-export const AgentDeferredPayload = z.object({
-  in_response_to_event_id: z.string(),
-  defer_until: z.string().datetime(),
-  reason: z.string().max(500).optional(),
-});
-export type AgentDeferredPayload = z.infer<typeof AgentDeferredPayload>;
 
 // ==================== State change payloads ====================
 
@@ -218,19 +199,6 @@ export const SendMessageInputSchema = z.discriminatedUnion('type', [
   }),
 ]);
 export type SendMessageInput = z.infer<typeof SendMessageInputSchema>;
-
-export const SilentInputSchema = z.object({
-  in_response_to_event_id: z.string(),
-  reason: z.string().max(500).optional(),
-});
-export type SilentInput = z.infer<typeof SilentInputSchema>;
-
-export const DeferInputSchema = z.object({
-  in_response_to_event_id: z.string(),
-  defer_until: z.string().datetime(),
-  reason: z.string().max(500).optional(),
-});
-export type DeferInput = z.infer<typeof DeferInputSchema>;
 
 /** Events that increment unread counters and trigger notifications. */
 export const notifyingEventTypes = new Set<EventType>([

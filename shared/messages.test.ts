@@ -50,7 +50,7 @@ describe('canWithdraw', () => {
   });
 
   it('rejects non-message event types', () => {
-    const event = makeEvent({ type: 'agent.silent' });
+    const event = makeEvent({ type: 'member.joined' });
     expect(canWithdraw(event, new Date())).toBe(false);
   });
 });
@@ -97,11 +97,6 @@ describe('eventPreview', () => {
       },
     });
     expect(eventPreview(event)).toBe('[file: report.pdf]');
-  });
-
-  it('shows [silent] for agent.silent', () => {
-    const event = makeEvent({ type: 'agent.silent' });
-    expect(eventPreview(event)).toBe('[silent]');
   });
 
   it('shows [message withdrawn] when withdrawn', () => {

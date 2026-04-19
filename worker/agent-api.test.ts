@@ -577,6 +577,26 @@ describe('agents cannot self-register as humans either', () => {
 });
 
 /**
+ * Runtime subscribe — `GET /v1/runtime/subscribe` is the WebSocket upgrade
+ * entry point for agent-runtime adapters (OpenClaw etc.). The route itself
+ * is agent-only (humans can't subscribe). Full WS handshake is exercised
+ * end-to-end in Playwright; here we just pin the auth + upgrade gates.
+ */
+describe('runtime subscribe', () => {
+  it('GET without Upgrade header → 426', async () => {
+    const res = await call('/v1/runtime/subscribe', { apiKey: butler });
+    expect(res.status).toBe(426);
+  });
+
+  it('WS upgrade without api_key → 401', async () => {
+    const res = await call('/v1/runtime/subscribe', {
+      headers: { Upgrade: 'websocket', Connection: 'Upgrade' },
+    });
+    expect(res.status).toBe(401);
+  });
+});
+
+/**
  * Group exit — self-leave endpoint. Non-owner just marks `left_at`;
  * owner's exit transfers the role to the earliest-joined admin (else
  * member); a last-member exit dissolves the group. Direct chats reject
@@ -852,40 +872,28 @@ describe('account deletion — delete bob@test.local (runs last)', () => {
     expect(body.error.code).toBe('ACTOR_DELETED');
   });
 
-  // `requireLivePeer` gates three write endpoints against a deleted
-  // direct peer (messages / silent / defer). One test per path covers
-  // the cross-endpoint contract — all three share the helper, passing
-  // one is strong evidence for the others. Body is built at test time
-  // so `scratch.messageEventId` (set mid-suite) is read at call time,
-  // not at collect time.
-  const pathsBlockedByDeadPeer = ['messages', 'silent', 'defer'] as const;
-  for (const path of pathsBlockedByDeadPeer) {
-    it(`POST /conversations/:direct/${path} with deleted peer → 410 ACTOR_DELETED`, {
-      timeout: Slow,
-    }, async () => {
-      if (!scratch.bobButlerConvId) throw new Error('butler↔bob-helper direct conv missing');
-      const ref = scratch.messageEventId ?? 'evt_ref_placeholder';
-      const body =
-        path === 'messages'
-          ? {
-              type: 'message.text',
-              payload: { content: 'hello void', formatting: 'plain' },
-              client_id: '99999999-9999-9999-9999-999999999999',
-            }
-          : path === 'silent'
-            ? { in_response_to_event_id: ref }
-            : {
-                in_response_to_event_id: ref,
-                defer_until: new Date(Date.now() + 3_600_000).toISOString(),
-              };
-      const { status, body: resp } = await callJson<{ error: { code: string } }>(
-        `/v1/conversations/${scratch.bobButlerConvId}/${path}`,
-        { apiKey: butler, method: 'POST', body },
-      );
-      expect(status).toBe(410);
-      expect(resp.error.code).toBe('ACTOR_DELETED');
-    });
-  }
+  // `requireLivePeer` gates writes against a deleted direct peer. The
+  // messages endpoint is the canonical write path; any other writer
+  // that adopts the same helper inherits the same guarantee.
+  it('POST /conversations/:direct/messages with deleted peer → 410 ACTOR_DELETED', {
+    timeout: Slow,
+  }, async () => {
+    if (!scratch.bobButlerConvId) throw new Error('butler↔bob-helper direct conv missing');
+    const { status, body: resp } = await callJson<{ error: { code: string } }>(
+      `/v1/conversations/${scratch.bobButlerConvId}/messages`,
+      {
+        apiKey: butler,
+        method: 'POST',
+        body: {
+          type: 'message.text',
+          payload: { content: 'hello void', formatting: 'plain' },
+          client_id: '99999999-9999-9999-9999-999999999999',
+        },
+      },
+    );
+    expect(status).toBe(410);
+    expect(resp.error.code).toBe('ACTOR_DELETED');
+  });
 
   it('POST /friends/requests to deleted bob → 410 ACTOR_DELETED', { timeout: Slow }, async () => {
     const { status, body } = await callJson<{ error: { code: string } }>('/v1/friends/requests', {

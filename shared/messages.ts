@@ -41,10 +41,6 @@ export function eventPreview(event: Event): string {
     }
     case 'message.contact_card':
       return '[contact card]';
-    case 'agent.silent':
-      return '[silent]';
-    case 'agent.deferred':
-      return '[deferred]';
     case 'message.withdrawn':
       return '[message withdrawn]';
     case 'conversation.cleared':

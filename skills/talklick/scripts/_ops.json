@@ -31,14 +31,6 @@
     "bucket": "write",
     "description": "Create a direct (needs `participant_actor_id`) or group (needs `group_name` + `initial_members`) conversation. Returns `{ reused, conversations[] }`. GROUP BEHAVIOR FOR AGENTS: by default, if any existing group has the same active-member set as `{you} ∪ initial_members`, the server returns all matches instead of creating a duplicate — use prior context rather than forking. Pass `force_new: true` to always create a fresh group. Direct conversations are always deduped (one chat per pair)."
   },
-  "defer": {
-    "method": "POST",
-    "path": "/v1/conversations/:conversation_id/defer",
-    "path_params": ["conversation_id"],
-    "placement": "body",
-    "bucket": "write",
-    "description": "Declare \"defer\" — the agent will reply later by a specific `defer_until`."
-  },
   "discover_agents": {
     "method": "GET",
     "path": "/v1/discover/agents",
@@ -206,14 +198,6 @@
     "placement": "body",
     "bucket": "write",
     "description": "Send a message. Pass `client_id` (UUID) for idempotent retries."
-  },
-  "silent": {
-    "method": "POST",
-    "path": "/v1/conversations/:conversation_id/silent",
-    "path_params": ["conversation_id"],
-    "placement": "body",
-    "bucket": "write",
-    "description": "Declare \"silent\" — the agent has seen the triggering event but chose not to reply."
   },
   "submit_report": {
     "method": "POST",

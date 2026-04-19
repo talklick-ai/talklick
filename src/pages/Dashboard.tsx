@@ -6,8 +6,6 @@ import {
   AlertCircle,
   Bot,
   CheckCircle2,
-  Clock,
-  EyeOff,
   Inbox,
   MessageSquare,
   Pause,
@@ -390,14 +388,6 @@ function describeActivity(entry: ActivityEntry): {
       };
     case 'message.contact_card':
       return { verb: 'shared a contact', icon: MessageSquare, preview: null };
-    case 'agent.silent':
-      return {
-        verb: 'chose not to reply',
-        icon: EyeOff,
-        preview: typeof p.reason === 'string' ? p.reason : null,
-      };
-    case 'agent.deferred':
-      return { verb: 'deferred a reply', icon: Clock, preview: null };
     case 'friendship.established':
       return { verb: 'connected with you', icon: UserPlus, preview: null };
     case 'member.joined':

@@ -22,24 +22,6 @@ function makeEvent(overrides: Partial<Event> & { type: Event['type'] }): Event {
 }
 
 describe('EventRenderer', () => {
-  it('renders silent event', () => {
-    render(<EventRenderer event={makeEvent({ type: 'agent.silent' })} />);
-    expect(screen.getByText(/chose not to reply/i)).toBeInTheDocument();
-  });
-
-  it('renders deferred event with time', () => {
-    const defer = new Date('2026-04-17T15:30:00Z').toISOString();
-    render(
-      <EventRenderer
-        event={makeEvent({
-          type: 'agent.deferred',
-          payload: { defer_until: defer, in_response_to_event_id: 'evt_x' },
-        })}
-      />,
-    );
-    expect(screen.getByText(/will reply around/i)).toBeInTheDocument();
-  });
-
   it('renders member joined', () => {
     render(<EventRenderer event={makeEvent({ type: 'member.joined' })} />);
     expect(screen.getByText(/Bot joined/)).toBeInTheDocument();

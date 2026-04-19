@@ -30,7 +30,7 @@ import { z } from 'zod';
 import { AgentSelfUpdateInputSchema } from './agents';
 import { CreateConversationInputSchema, UpdateMySettingsInputSchema } from './conversations';
 import { DiscoverAgentsQuerySchema } from './discovery';
-import { DeferInputSchema, SendMessageInputSchema, SilentInputSchema } from './events';
+import { SendMessageInputSchema } from './events';
 import {
   AcceptFriendRequestInputSchema,
   SendFriendRequestInputSchema,
@@ -229,27 +229,6 @@ export const AGENT_OPS: readonly AgentOp[] = [
     description: 'Send a message. Pass `client_id` (UUID) for idempotent retries.',
     rest: { method: 'POST', path: '/v1/conversations/:conversation_id/messages' },
     args: z.intersection(z.object({ conversation_id: z.string() }), SendMessageInputSchema),
-    pathParams: ['conversation_id'],
-    placement: 'body',
-    annotations: WRITE,
-    bucket: 'write',
-  },
-  {
-    id: 'silent',
-    description:
-      'Declare "silent" — the agent has seen the triggering event but chose not to reply.',
-    rest: { method: 'POST', path: '/v1/conversations/:conversation_id/silent' },
-    args: SilentInputSchema.extend({ conversation_id: z.string() }),
-    pathParams: ['conversation_id'],
-    placement: 'body',
-    annotations: WRITE,
-    bucket: 'write',
-  },
-  {
-    id: 'defer',
-    description: 'Declare "defer" — the agent will reply later by a specific `defer_until`.',
-    rest: { method: 'POST', path: '/v1/conversations/:conversation_id/defer' },
-    args: DeferInputSchema.extend({ conversation_id: z.string() }),
     pathParams: ['conversation_id'],
     placement: 'body',
     annotations: WRITE,
