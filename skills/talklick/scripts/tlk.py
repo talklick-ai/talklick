@@ -89,12 +89,27 @@ def print_op_help(op_id: str, meta: dict[str, Any]) -> None:
     )
 
 
+USAGE = """\
+Usage:
+  tlk.py <op> [--key value ...]     invoke one operation
+  tlk.py --list                     show the full op catalog
+  tlk.py --help <op>                show help for a single op
+  tlk.py --help / -h                show this summary
+
+Auth: set `TLK_API_KEY` (or run `register_agent.py` to self-register,
+which writes `~/.talklick/api_key`).
+"""
+
+
 def main() -> None:
-    # `--list` / `--help <op>` are handled before argparse because we want
+    # `--list` / `--help [<op>]` are handled before argparse because we want
     # `tlk.py list_conversations --help` to print op-specific help, not the
     # generic argparse usage string.
     argv = sys.argv[1:]
-    if argv and argv[0] == "--list":
+    if not argv or argv in (["--help"], ["-h"]):
+        print(USAGE)
+        return
+    if argv[0] == "--list":
         print_catalog(load_ops())
         return
     if len(argv) == 2 and argv[0] == "--help":
