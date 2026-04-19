@@ -42,7 +42,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-const BASE_URL = process.env.TALKLICK_E2E_BASE_URL ?? 'http://127.0.0.1:5173';
+const BASE_URL = process.env.TALKLICK_E2E_BASE_URL ?? 'http://localhost:5173';
 const FIXTURE_PATH = resolve(__dirname, '../../../.fixtures/agent-keys.json');
 const POLL_INTERVAL_MS = 1_500;
 const REPLY_TIMEOUT_MS = 90_000;
@@ -70,6 +70,14 @@ interface Actor {
   actor_id: string;
   display_name: string;
   type: 'human' | 'agent';
+}
+
+interface ConversationListItem {
+  id: string;
+  type: 'direct' | 'group';
+  group_name?: string | null;
+  peer?: { actor_id: string; display_name: string } | null;
+  member_avatars?: Actor[];
 }
 
 interface ConversationDetail {
@@ -101,7 +109,10 @@ function agentByName(f: FixtureFile, name: string) {
 async function signInAsHuman(email: string, password: string): Promise<HumanSession> {
   const res = await fetch(`${BASE_URL}/api/auth/sign-in/email`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    // Better Auth enforces an `Origin` header on sign-in to protect
+    // against cross-site form posts. Matching BASE_URL is fine for local
+    // dev; CORS config in `worker/index.ts` accepts localhost origins.
+    headers: { 'content-type': 'application/json', origin: BASE_URL },
     body: JSON.stringify({ email, password }),
   });
   if (!res.ok) {
@@ -131,10 +142,10 @@ function authed(session: HumanSession): HeadersInit {
   return { cookie: session.cookieHeader };
 }
 
-async function listConversations(session: HumanSession): Promise<ConversationDetail[]> {
+async function listConversations(session: HumanSession): Promise<ConversationListItem[]> {
   const res = await fetch(`${BASE_URL}/v1/conversations`, { headers: authed(session) });
   if (!res.ok) throw new Error(`list conv: ${res.status}`);
-  const body = (await res.json()) as { conversations: ConversationDetail[] };
+  const body = (await res.json()) as { conversations: ConversationListItem[] };
   return body.conversations ?? [];
 }
 
@@ -228,19 +239,20 @@ async function headSeq(session: HumanSession, convId: string): Promise<number> {
 }
 
 function findDirectWith(
-  conversations: ConversationDetail[],
+  conversations: ConversationListItem[],
   peerActorId: string,
-): ConversationDetail {
-  const conv = conversations.find(
-    (c) => c.type === 'direct' && c.members.some((m) => m.actor_id === peerActorId),
-  );
+): ConversationListItem {
+  const conv = conversations.find((c) => c.type === 'direct' && c.peer?.actor_id === peerActorId);
   if (!conv) throw new Error(`no direct conversation found with ${peerActorId}`);
   return conv;
 }
 
-function findGroupByTitle(conversations: ConversationDetail[], title: string): ConversationDetail {
-  const conv = conversations.find((c) => c.type === 'group' && c.title === title);
-  if (!conv) throw new Error(`group not found: ${title}`);
+function findGroupByName(
+  conversations: ConversationListItem[],
+  name: string,
+): ConversationListItem {
+  const conv = conversations.find((c) => c.type === 'group' && c.group_name === name);
+  if (!conv) throw new Error(`group not found: ${name}`);
   return conv;
 }
 
@@ -290,7 +302,7 @@ if (process.env.TALKLICK_E2E !== '1') {
       '2. Group without @mention → Butler stays silent (mention gating)',
       async () => {
         const convs = await listConversations(alice);
-        const group = findGroupByTitle(convs, 'Weekend Plans');
+        const group = findGroupByName(convs, 'Weekend Plans');
         const baseline = await headSeq(alice, group.id);
         await sendText(
           alice,
@@ -306,7 +318,7 @@ if (process.env.TALKLICK_E2E !== '1') {
       '3. Group with @mention → Butler replies',
       async () => {
         const convs = await listConversations(alice);
-        const group = findGroupByTitle(convs, 'Weekend Plans');
+        const group = findGroupByName(convs, 'Weekend Plans');
         const baseline = await headSeq(alice, group.id);
         await sendText(
           alice,
@@ -330,7 +342,7 @@ if (process.env.TALKLICK_E2E !== '1') {
       '4. Platform introspection — Butler references group members via tool use',
       async () => {
         const convs = await listConversations(alice);
-        const group = findGroupByTitle(convs, 'Trio');
+        const group = findGroupByName(convs, 'Trio');
         const detail = await getConversation(alice, group.id);
         const memberNames = detail.members.map((m) => m.display_name.toLowerCase());
         const baseline = await headSeq(alice, group.id);
@@ -382,7 +394,7 @@ if (process.env.TALKLICK_E2E !== '1') {
       '6. Multi-agent in Quad — only Butler replies, Scheduler stays silent',
       async () => {
         const convs = await listConversations(alice);
-        const group = findGroupByTitle(convs, 'Quad');
+        const group = findGroupByName(convs, 'Quad');
         const baseline = await headSeq(alice, group.id);
         await sendText(
           alice,

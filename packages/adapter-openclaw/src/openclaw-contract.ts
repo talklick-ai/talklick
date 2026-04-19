@@ -143,13 +143,34 @@ export interface ChannelConfigAdapter<TAccount> {
   defaultAccountId: (cfg: unknown) => string | undefined;
 }
 
+/**
+ * Matches OpenClaw's real `ChannelGatewayAdapter` shape — see
+ * `openclaw/plugin-sdk/src/channels/plugins/types.adapters.d.ts`. The
+ * Gateway invokes `startAccount` once per account at boot and passes a
+ * context with an `abortSignal` we must observe for shutdown, and a
+ * `channelRuntime` surface we use to dispatch replies into the agent
+ * loop. Both methods are marked optional in the real type; we narrow
+ * to required here because every account we host needs subscription
+ * lifecycle.
+ */
+export interface ChannelGatewayContext<TAccount> {
+  cfg: unknown;
+  accountId: string;
+  account: TAccount;
+  abortSignal: AbortSignal;
+  log?: {
+    info?: (message: string) => void;
+    warn?: (message: string) => void;
+    error?: (message: string) => void;
+  };
+  getStatus: () => ChannelAccountSnapshot;
+  setStatus: (next: ChannelAccountSnapshot) => void;
+  channelRuntime?: Record<string, unknown>;
+}
+
 export interface ChannelGatewayAdapter<TAccount> {
-  /** Called when the Gateway starts (or reloads this channel). Starts the
-   *  long-lived subscription. */
-  start: (params: {
-    account: TAccount;
-    onInbound: (env: InboundEnvelope) => void | Promise<void>;
-  }) => Promise<{ stop: () => Promise<void> }>;
+  startAccount: (ctx: ChannelGatewayContext<TAccount>) => Promise<unknown>;
+  stopAccount: (ctx: ChannelGatewayContext<TAccount>) => Promise<void>;
 }
 
 export interface ChannelOutboundAdapter<TAccount> {

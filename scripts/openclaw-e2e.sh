@@ -85,7 +85,7 @@ import json, sys
 path, butler, scheduler = sys.argv[1], sys.argv[2], sys.argv[3]
 cfg = json.load(open(path))
 cfg.setdefault("channels", {})["talklick"] = {
-  "baseUrl": "http://127.0.0.1:5173",
+  "baseUrl": "http://localhost:5173",
   "groups": {"*": {"requireMention": True}},
   "accounts": {
     "butler":    {"apiKey": butler},
@@ -111,7 +111,7 @@ echo "[3/5] boot pnpm dev (logs → $DEV_LOG)"
 (cd "$ROOT" && pnpm dev >"$DEV_LOG" 2>&1 &)
 DEV_PID=$!
 for i in {1..60}; do
-  if curl -fsS http://127.0.0.1:5173/health >/dev/null 2>&1; then
+  if curl -fsS http://localhost:5173/health >/dev/null 2>&1; then
     echo "     dev worker ready after ${i}s"; break
   fi
   sleep 1
@@ -139,8 +139,9 @@ done
 echo "[5/5] running E2E scenarios (see below)"
 echo
 cd "$ROOT"
-TALKLICK_E2E=1 TALKLICK_E2E_BASE_URL=http://127.0.0.1:5173 \
-  pnpm vitest run packages/adapter-openclaw/src/e2e.real.test.ts \
+TALKLICK_E2E=1 TALKLICK_E2E_BASE_URL=http://localhost:5173 \
+  pnpm vitest run \
+    --config packages/adapter-openclaw/vitest.e2e.config.ts \
     --reporter=verbose --no-file-parallelism
 EXIT=$?
 

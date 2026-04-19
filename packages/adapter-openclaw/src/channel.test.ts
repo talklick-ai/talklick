@@ -12,7 +12,7 @@ describe('talklickChannel', () => {
     expect(talklickChannel.meta.label).toBe('Talklick');
     expect(talklickChannel.capabilities.supportsGroups).toBe(true);
     expect(typeof talklickChannel.config.listAccountIds).toBe('function');
-    expect(typeof talklickChannel.gateway.start).toBe('function');
+    expect(typeof talklickChannel.gateway.startAccount).toBe('function');
     expect(typeof talklickChannel.outbound.send).toBe('function');
     expect(typeof talklickChannel.messaging.parseTarget).toBe('function');
     expect(talklickChannel.directory).toBeDefined();

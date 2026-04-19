@@ -84,6 +84,38 @@ approach:
   dependency.
 - Lets new scenarios be added with ~30 lines each, no bash plumbing.
 
+### Current E2E status (as of this commit)
+
+Against a real local OpenClaw Gateway + real dev worker + real model,
+the suite reports **2/6 pass, 4/6 fail** — and the distinction is
+informative:
+
+**Passing**
+- Scenario 2 (group without @mention → Butler silent)
+- Scenario 5 (explicit no-reply instruction → no message written)
+
+**Failing**
+- Scenarios 1, 3, 4, 6 — all fail identically with "expected reply,
+  got silence within 90s".
+
+The failure is a single known gap: our `startAccount` adapter opens
+the talklick WebSocket subscription and correctly parses inbound
+`InboundEnvelope`s, but the final hand-off into OpenClaw's agent loop
+(`ctx.channelRuntime.reply.dispatchReplyWithBufferedBlockDispatcher`)
+is not yet wired. Without that call the model is never invoked, so
+no reply is ever produced — which the silence-based scenarios happen
+to expect. The restart-loop from OpenClaw's health monitor is already
+gone (contract shape matches); remaining work is strictly the
+dispatcher plumbing.
+
+Wiring that dispatcher correctly requires studying OpenClaw's
+`ChannelRuntimeSurface` and the dispatcher's context shape in
+`openclaw/plugin-sdk/src/channels/reply-dispatch-*.d.ts`. When that
+lands, the four failing scenarios should flip green immediately —
+the subscription, the inbound parse, the outbound REST POST, and all
+six platform/no-reply tools are already in place; the model turn is
+the only missing link.
+
 ### Adding a new scenario
 
 1. Pick a fixture conversation by title (direct: peer actor id; group:

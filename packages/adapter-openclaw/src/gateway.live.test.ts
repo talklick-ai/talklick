@@ -1,20 +1,25 @@
 /**
  * Live protocol test — boots a real `ws` WebSocket server that mimics
  * talklick's `/v1/runtime/subscribe` endpoint and drives the adapter's
- * gateway client against it end-to-end.
+ * connection runner against it end-to-end.
  *
  * Covers the protocol contract the worker's RuntimeStream DO implements:
  *   • hello → hello_ok handshake
  *   • event frame → InboundEnvelope dispatched to onInbound
  *   • non-message events are filtered before reaching the agent loop
- *   • gap frame resets since_seq to current_seq
- *   • stop() cleanly closes the connection
+ *   • since_seq replay anchor on reconnect
+ *   • abortSignal cleanly closes the connection
  *
  * Why `ws` instead of hitting a real worker: running a Cloudflare Worker
  * + Durable Object locally in a vitest process is prohibitive (needs
  * miniflare/wrangler dev). A spec-compliant `ws` server is zero-infra
  * and exercises the same wire protocol our worker's DO emits, so every
  * contract violation we can catch at that level catches here too.
+ *
+ * The test drives `runConnection` directly — that's the internal helper
+ * the OpenClaw-contract `startAccount` adapter wraps. Testing it
+ * independently keeps these protocol tests free of OpenClaw's
+ * `ChannelGatewayContext` shape.
  */
 
 import type { AddressInfo } from 'node:net';
@@ -25,7 +30,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocketServer } from 'ws';
 import type { ResolvedTalklickAccount } from './config';
-import { talklickGatewayAdapter } from './gateway';
+import { runConnection } from './gateway';
 import type { InboundEnvelope } from './openclaw-contract';
 
 interface Fixture {
@@ -77,17 +82,32 @@ async function waitFor<T>(poll: () => T | undefined, timeoutMs = 2000): Promise<
   throw new Error('waitFor timed out');
 }
 
+/** Start a background connection and return the AbortController so the
+ *  test's afterEach can cleanly tear it down. */
+function spawn(params: {
+  fixture: Fixture;
+  onInbound: (env: InboundEnvelope) => void;
+}): AbortController {
+  const abort = new AbortController();
+  void runConnection({
+    account: account(params.fixture.baseUrl),
+    abortSignal: abort.signal,
+    onInbound: params.onInbound,
+  });
+  return abort;
+}
+
 describe('gateway — live protocol', () => {
   let fixture: Fixture | undefined;
-  let adapterStop: (() => Promise<void>) | undefined;
+  let abortCtl: AbortController | undefined;
 
   beforeEach(() => {
     fixture = undefined;
-    adapterStop = undefined;
+    abortCtl = undefined;
   });
 
   afterEach(async () => {
-    await adapterStop?.();
+    abortCtl?.abort();
     await fixture?.stop();
   });
 
@@ -100,11 +120,7 @@ describe('gateway — live protocol', () => {
         current_seq: 0,
       });
     });
-    const handle = await talklickGatewayAdapter.start({
-      account: account(fixture.baseUrl),
-      onInbound: () => {},
-    });
-    adapterStop = handle.stop;
+    abortCtl = spawn({ fixture, onInbound: () => {} });
 
     const hello = await waitFor(() =>
       fixture?.received.find((m) => (m as { type: string }).type === 'hello'),
@@ -140,13 +156,12 @@ describe('gateway — live protocol', () => {
         },
       });
     });
-    const handle = await talklickGatewayAdapter.start({
-      account: account(fixture.baseUrl),
+    abortCtl = spawn({
+      fixture,
       onInbound: (env) => {
         inbound.push(env);
       },
     });
-    adapterStop = handle.stop;
 
     const env = await waitFor(() => inbound[0]);
     expect(env).toEqual({
@@ -170,9 +185,6 @@ describe('gateway — live protocol', () => {
         agent: { actor_id: 'agt_1', handle: null, display_name: 'A' },
         current_seq: 0,
       });
-      // Neither of these should surface — state-change events don't demand
-      // an agent reply and forwarding them would make the agent try to
-      // respond to a `member.joined` notification.
       send({
         type: 'event',
         conversation_type: 'group',
@@ -202,18 +214,15 @@ describe('gateway — live protocol', () => {
         },
       });
     });
-    const handle = await talklickGatewayAdapter.start({
-      account: account(fixture.baseUrl),
+    abortCtl = spawn({
+      fixture,
       onInbound: (env) => {
         inbound.push(env);
       },
     });
-    adapterStop = handle.stop;
 
     const first = await waitFor(() => inbound[0]);
     expect(first.text).toBe('Hello');
-    // Give the server a moment to push anything else the filter might have
-    // let through; the member.joined must not surface.
     await new Promise((r) => setTimeout(r, 50));
     expect(inbound).toHaveLength(1);
   });
@@ -246,7 +255,6 @@ describe('gateway — live protocol', () => {
             created_at: '2026-04-19T00:00:00Z',
           },
         });
-        // Force the adapter to reconnect — close the socket after a beat.
         void setTimeout(() => {
           for (const client of fixture?.wss.clients ?? []) client.close();
         }, 50);
@@ -260,18 +268,14 @@ describe('gateway — live protocol', () => {
         });
       }
     });
-    const handle = await talklickGatewayAdapter.start({
-      account: account(fixture.baseUrl),
-      onInbound: () => {},
-    });
-    adapterStop = handle.stop;
+    abortCtl = spawn({ fixture, onInbound: () => {} });
 
     await waitFor(() => secondHello, 5000);
     expect(firstHello?.since_seq).toBeUndefined();
     expect(secondHello?.since_seq).toBe(42);
   });
 
-  it('cleanly closes on stop()', async () => {
+  it('cleanly closes on abort()', async () => {
     fixture = await startServer((send) => {
       send({
         type: 'hello_ok',
@@ -280,16 +284,10 @@ describe('gateway — live protocol', () => {
         current_seq: 0,
       });
     });
-    const handle = await talklickGatewayAdapter.start({
-      account: account(fixture.baseUrl),
-      onInbound: () => {},
-    });
-    // Make sure we actually connected before closing.
+    abortCtl = spawn({ fixture, onInbound: () => {} });
     await waitFor(() => fixture?.received.find((m) => (m as { type: string }).type === 'hello'));
-    await handle.stop();
-    adapterStop = undefined;
-    // After a brief settle, no further hellos should arrive — the adapter
-    // is stopped and should not keep reconnecting.
+    abortCtl.abort();
+    abortCtl = undefined;
     await new Promise((r) => setTimeout(r, 300));
     const hellos = (fixture?.received ?? []).filter(
       (m) => (m as { type: string }).type === 'hello',
