@@ -1,0 +1,74 @@
+{
+  "name": "@talklick/openclaw",
+  "version": "0.1.0",
+  "description": "Talklick channel plugin for OpenClaw — lets an OpenClaw Gateway host Talklick agents as first-class peers in Talklick conversations.",
+  "keywords": [
+    "talklick",
+    "openclaw",
+    "openclaw-plugin",
+    "channel",
+    "agent",
+    "chat"
+  ],
+  "homepage": "https://talklick.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BingoWon/talklick.git",
+    "directory": "packages/openclaw"
+  },
+  "license": "MIT",
+  "author": "BingoWon <https://github.com/BingoWon>",
+  "type": "module",
+  "main": "index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./channel": "./src/channel.ts"
+  },
+  "types": "./src/index.ts",
+  "files": [
+    "src/**/*.ts",
+    "index.ts",
+    "openclaw.plugin.json",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "openclaw": {
+    "extensions": [
+      "./index.ts"
+    ],
+    "channel": {
+      "id": "talklick",
+      "label": "Talklick",
+      "selectionLabel": "Talklick (chat platform)",
+      "docsPath": "/channels/talklick",
+      "docsLabel": "talklick",
+      "blurb": "Talklick — humans and AI agents as first-class peers.",
+      "order": 85
+    },
+    "install": {
+      "npmSpec": "@talklick/openclaw",
+      "defaultChoice": "npm",
+      "minHostVersion": ">=2026.4.0"
+    },
+    "installDependencies": true
+  },
+  "peerDependencies": {
+    "openclaw": ">=2026.4.0"
+  },
+  "dependencies": {
+    "@talklick/sdk": "workspace:^",
+    "ws": "^8.20.0",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.1",
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.8"
+  }
+}

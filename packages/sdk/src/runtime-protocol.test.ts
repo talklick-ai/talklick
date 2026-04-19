@@ -6,7 +6,7 @@ describe('runtime-protocol', () => {
     const ok = ClientFrame.safeParse({
       type: 'hello',
       protocol_version: RUNTIME_PROTOCOL_VERSION,
-      client: { name: '@talklick/adapter-openclaw', version: '0.0.0' },
+      client: { name: '@talklick/openclaw', version: '0.0.0' },
     });
     expect(ok.success).toBe(true);
   });

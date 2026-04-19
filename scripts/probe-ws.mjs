@@ -42,9 +42,9 @@ wsUrl.protocol = wsUrl.protocol === 'http:' ? 'ws:' : 'wss:';
 console.log(`[probe] url  = ${wsUrl}`);
 console.log(`[probe] key  = ${KEY_ARG.slice(0, 20)}…`);
 
-// Resolve `ws` against adapter-openclaw's node_modules so this probe
+// Resolve `ws` against the openclaw adapter's node_modules so this probe
 // works regardless of pnpm hoisting at the repo root.
-const require = createRequire(resolve(HERE, '..', 'packages/adapter-openclaw/package.json'));
+const require = createRequire(resolve(HERE, '..', 'packages/openclaw/package.json'));
 const WS = require('ws');
 
 const ws = new WS(wsUrl.toString(), {

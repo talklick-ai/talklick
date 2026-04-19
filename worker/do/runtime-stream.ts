@@ -7,7 +7,7 @@
  * connected socket.
  *
  * Protocol shape is the single cross-runtime contract in
- * `@talklick/adapter-shared/runtime-protocol`. This DO validates every
+ * `@talklick/sdk/runtime-protocol`. This DO validates every
  * client frame against `ClientFrame` and only emits `ServerFrame`
  * variants, so both sides stay honest.
  *
@@ -30,8 +30,8 @@ import type {
   ServerEvent,
   ServerFrame as ServerFrameT,
   ServerHelloOk,
-} from '@talklick/adapter-shared/runtime-protocol';
-import { ClientFrame, RUNTIME_PROTOCOL_VERSION } from '@talklick/adapter-shared/runtime-protocol';
+} from '@talklick/sdk/runtime-protocol';
+import { ClientFrame, RUNTIME_PROTOCOL_VERSION } from '@talklick/sdk/runtime-protocol';
 
 interface Attachment {
   actor_id: string;

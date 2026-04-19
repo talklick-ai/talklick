@@ -7,7 +7,7 @@ import {
   RUNTIME_PROTOCOL_VERSION,
   type ServerFrame,
   ServerFrame as ServerFrameSchema,
-} from '@talklick/adapter-shared/runtime-protocol';
+} from '@talklick/sdk/runtime-protocol';
 import WS from 'ws';
 import type { ResolvedTalklickAccount } from './config';
 import { shouldSuppress } from './no-reply';
@@ -33,7 +33,7 @@ import { clientFor } from './rest';
  * talklick via REST.
  */
 
-const CLIENT_NAME = '@talklick/adapter-openclaw';
+const CLIENT_NAME = '@talklick/openclaw';
 const CLIENT_VERSION = '0.0.0';
 const FIRST_OPEN_TIMEOUT_MS = 15_000;
 

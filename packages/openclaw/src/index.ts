@@ -3,7 +3,7 @@ import { talklickChannel } from './channel';
 import type { DefineChannelPluginEntry } from './openclaw-contract';
 
 /**
- * `@talklick/adapter-openclaw` — talklick channel plugin for OpenClaw.
+ * `@talklick/openclaw` — talklick channel plugin for OpenClaw.
  *
  * Configure in `~/.openclaw/openclaw.json`:
  *

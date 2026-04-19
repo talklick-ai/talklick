@@ -1,4 +1,4 @@
-import { createTalklickRestClient } from '@talklick/adapter-shared/rest-client';
+import { createTalklickRestClient } from '@talklick/sdk/rest-client';
 import type { ResolvedTalklickAccount } from './config';
 
 /**

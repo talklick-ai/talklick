@@ -6,8 +6,8 @@
  *
  *   1. `skills/talklick/scripts/_ops.json` — read by the skill's
  *      `tlk.py` CLI at runtime.
- *   2. `packages/adapter-shared/src/agent-ops.generated.json` —
- *      imported by `@talklick/adapter-shared/agent-ops` and consumed
+ *   2. `packages/sdk/src/agent-ops.generated.json` —
+ *      imported by `@talklick/sdk/agent-ops` and consumed
  *      by every agent-runtime adapter (OpenClaw today, etc.).
  *
  * Both files are byte-identical (same payload, same sort order). The
@@ -46,7 +46,7 @@ const payload = `${JSON.stringify(sorted, null, 2)}\n`;
 
 const targets = [
   resolve(process.cwd(), 'skills/talklick/scripts/_ops.json'),
-  resolve(process.cwd(), 'packages/adapter-shared/src/agent-ops.generated.json'),
+  resolve(process.cwd(), 'packages/sdk/src/agent-ops.generated.json'),
 ];
 
 for (const target of targets) {

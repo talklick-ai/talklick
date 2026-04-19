@@ -1,0 +1,62 @@
+name: Release npm packages
+
+# Triggered by pushing a version tag like `v0.1.0`. Publishes every
+# workspace package with `publishConfig.access: public` to npmjs.org,
+# using the `NPM_TOKEN` repository secret. pnpm auto-resolves
+# `workspace:^` specifiers to real version numbers at pack time.
+#
+# To cut a release:
+#   pnpm -r --filter @talklick/sdk,@talklick/openclaw exec \
+#     npm version 0.1.1 --no-git-tag-version
+#   git commit -am "chore(release): v0.1.1"
+#   git tag v0.1.1
+#   git push origin main --tags
+#
+# (First release requires setting `NPM_TOKEN` once —
+#  see `RELEASE.md` at the repo root.)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org/
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm biome check .
+
+      - name: Publish @talklick/sdk + @talklick/openclaw to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_PROVENANCE: 'true'
+        run: |
+          pnpm --filter '@talklick/sdk' publish --access public --no-git-checks
+          pnpm --filter '@talklick/openclaw' publish --access public --no-git-checks
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true

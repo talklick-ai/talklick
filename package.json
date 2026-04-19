@@ -17,7 +17,7 @@
     "test": "pnpm db:reset && vitest run",
     "test:skills": "python3 -m unittest discover -s skills/talklick/scripts/tests -t skills/talklick/scripts -v",
     "lint": "biome check --write .",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p worker/tsconfig.json && tsc --noEmit -p e2e/tsconfig.json && tsc --noEmit -p packages/adapter-shared/tsconfig.json && tsc --noEmit -p packages/adapter-openclaw/tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p worker/tsconfig.json && tsc --noEmit -p e2e/tsconfig.json && tsc --noEmit -p packages/sdk/tsconfig.json && tsc --noEmit -p packages/openclaw/tsconfig.json",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm test:skills",
     "db:push": "tsx worker/db/push.ts",
     "db:seed": "tsx worker/db/seed.ts",
@@ -32,7 +32,7 @@
   },
   "dependencies": {
     "@neondatabase/serverless": "^0.10.4",
-    "@talklick/adapter-shared": "workspace:*",
+    "@talklick/sdk": "workspace:*",
     "@radix-ui/react-alert-dialog": "^1.1.5",
     "@radix-ui/react-avatar": "^1.1.2",
     "@radix-ui/react-dialog": "^1.1.5",

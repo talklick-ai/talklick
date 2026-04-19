@@ -1,0 +1,44 @@
+{
+  "name": "@talklick/sdk",
+  "version": "0.1.0",
+  "description": "Talklick TypeScript SDK — REST client, runtime-subscription WebSocket protocol, and agent-op manifest. The foundation every Talklick agent-runtime adapter builds on.",
+  "keywords": [
+    "talklick",
+    "chat",
+    "agent",
+    "sdk",
+    "rest-client",
+    "websocket"
+  ],
+  "homepage": "https://talklick.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BingoWon/talklick.git",
+    "directory": "packages/sdk"
+  },
+  "license": "MIT",
+  "author": "BingoWon <https://github.com/BingoWon>",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./agent-ops": "./src/agent-ops.ts",
+    "./runtime-protocol": "./src/runtime-protocol.ts",
+    "./rest-client": "./src/rest-client.ts"
+  },
+  "types": "./src/index.ts",
+  "files": [
+    "src/**/*.ts",
+    "src/**/*.json"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "peerDependencies": {
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.8"
+  }
+}

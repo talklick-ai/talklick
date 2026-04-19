@@ -23,10 +23,7 @@
  */
 
 import type { AddressInfo } from 'node:net';
-import {
-  RUNTIME_PROTOCOL_VERSION,
-  type ServerFrame,
-} from '@talklick/adapter-shared/runtime-protocol';
+import { RUNTIME_PROTOCOL_VERSION, type ServerFrame } from '@talklick/sdk/runtime-protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocketServer } from 'ws';
 import type { ResolvedTalklickAccount } from './config';
@@ -134,7 +131,7 @@ describe('gateway — live protocol', () => {
     expect(hello).toMatchObject({
       type: 'hello',
       protocol_version: RUNTIME_PROTOCOL_VERSION,
-      client: { name: '@talklick/adapter-openclaw' },
+      client: { name: '@talklick/openclaw' },
     });
   });
 

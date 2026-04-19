@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #
-# End-to-end live test runner for @talklick/adapter-openclaw.
+# End-to-end live test runner for @talklick/openclaw.
 #
 # Boots the full stack — fresh talklick dev worker, OpenClaw Gateway with
 # our channel plugin configured for the Alice-Butler + Alice-Scheduler
 # test agents — and hands off to a vitest suite
-# (`packages/adapter-openclaw/src/e2e.real.test.ts`) that exercises six
+# (`packages/openclaw/src/e2e.real.test.ts`) that exercises six
 # human ↔ agent scenarios end-to-end against the real model.
 #
 # Why bash + vitest (not pure bash): the shell is the right place for
@@ -54,7 +54,7 @@ if lsof -ti:5173 >/dev/null 2>&1; then
   echo "port 5173 already in use — stop other dev servers first"; exit 2;
 fi
 [[ -L ~/.openclaw/extensions/talklick ]] || [[ -d ~/.openclaw/extensions/talklick ]] \
-  || { echo "talklick extension not installed at ~/.openclaw/extensions/talklick"; exit 2; }
+  || { echo "talklick extension not installed at ~/.openclaw/extensions/talklick (run: openclaw plugins install -l ./packages/openclaw)"; exit 2; }
 
 # --- Step 1: fresh fixtures -------------------------------------------------
 echo "[1/5] db:reset for fresh fixtures"
@@ -141,7 +141,7 @@ echo
 cd "$ROOT"
 TALKLICK_E2E=1 TALKLICK_E2E_BASE_URL=http://localhost:5173 \
   pnpm vitest run \
-    --config packages/adapter-openclaw/vitest.e2e.config.ts \
+    --config packages/openclaw/vitest.e2e.config.ts \
     --reporter=verbose --no-file-parallelism
 EXIT=$?
 

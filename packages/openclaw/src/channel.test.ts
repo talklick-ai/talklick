@@ -1,4 +1,4 @@
-import { AGENT_OP_IDS } from '@talklick/adapter-shared/agent-ops';
+import { AGENT_OP_IDS } from '@talklick/sdk/agent-ops';
 import { afterEach, describe, expect, it } from 'vitest';
 import { talklickChannel } from './channel';
 

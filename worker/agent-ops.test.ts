@@ -25,7 +25,7 @@ const REPO_ROOT = resolve(__dirname, '..');
 const ROUTES_DIR = resolve(REPO_ROOT, 'worker/routes');
 const GENERATED_JSON_TARGETS = [
   resolve(REPO_ROOT, 'skills/talklick/scripts/_ops.json'),
-  resolve(REPO_ROOT, 'packages/adapter-shared/src/agent-ops.generated.json'),
+  resolve(REPO_ROOT, 'packages/sdk/src/agent-ops.generated.json'),
 ] as const;
 
 describe('agent-ops manifest', () => {

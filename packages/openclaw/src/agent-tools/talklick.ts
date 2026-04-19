@@ -4,7 +4,7 @@ import {
   getAgentOp,
   renderAgentOpPath,
   splitAgentOpArgs,
-} from '@talklick/adapter-shared/agent-ops';
+} from '@talklick/sdk/agent-ops';
 import { z } from 'zod';
 import type { ResolvedTalklickAccount } from '../config';
 import { type ChannelAgentTool, defineChannelAgentTool } from '../openclaw-contract';
