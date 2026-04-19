@@ -70,92 +70,144 @@ conversations.get('/', async (c) => {
      *  ("You: hi", "Alice: 📷 Photo", "Bob withdrew a message"). */
     last_event: LastEventSummary | null;
   };
-  // Per-row enrichment:
-  //   • `peer` — the *other* participant in a direct chat; null for groups.
-  //   • `group_preview` — first few members' display names joined with commas.
-  //     WeChat-style fallback when an unnamed group needs a label.
-  //   • `my_role` — caller's role in the conversation; drives owner-only
-  //     affordances (dissolve, member add/remove) in the UI.
-  // Dissolved groups are filtered out — they should disappear from every
+  // Read path split into named CTEs — one query, one round-trip, but each
+  // derived column lives in its own scoped block. `base` does the
+  // pagination; the per-conversation aggregations reference base so they
+  // only touch the 50 rows in scope (not the whole events/members tables).
+  //
+  // Dissolved groups are filtered at `base` — they vanish from every
   // member's list the moment the owner pulls the pin.
   const rows = await sql<Row[]>`
-    SELECT c.*, m.pinned AS member_pinned, m.muted_until AS member_muted_until,
-           m.role AS my_role,
-           (SELECT COUNT(*)::int FROM events ev
-             WHERE ev.conversation_id = c.id
-               AND ev.actor_id <> ${actorId}
-               AND ev.event_seq > COALESCE(m.last_read_event_seq, 0)
-               AND ev.withdrawn_at IS NULL
-               AND ev.moderation_deleted_at IS NULL) AS unread,
-           CASE WHEN c.type = 'direct' THEN (
-             -- Direct peer is structural identity: keep the row even if
-             -- they have left (self-deletion closes membership in groups,
-             -- but we still need to surface the deleted peer here so the
-             -- list title renders and the client can paint the tombstone
-             -- avatar from deleted_at).
-             SELECT row_to_json(t) FROM (
-               SELECT a.id AS actor_id, a.display_name, a.avatar_url,
-                      a.handle, a.type, a.deleted_at
-                 FROM conversation_members cm
-                 INNER JOIN actors a ON a.id = cm.actor_id
-                 WHERE cm.conversation_id = c.id
-                   AND cm.actor_id <> ${actorId}
-                 LIMIT 1
-             ) t
-           ) END AS peer,
-           CASE WHEN c.type = 'group' AND c.group_name IS NULL THEN (
-             SELECT string_agg(display_name, ', ')
-               FROM (
-                 SELECT a.display_name
-                   FROM conversation_members cm
-                   INNER JOIN actors a ON a.id = cm.actor_id
-                   WHERE cm.conversation_id = c.id AND cm.left_at IS NULL
-                   ORDER BY cm.joined_at
-                   LIMIT 6
-               ) s
-           ) END AS group_preview,
-           CASE WHEN c.type = 'group' THEN (
-             SELECT jsonb_agg(x)
-               FROM (
-                 SELECT jsonb_build_object(
-                          'actor_id', a.id,
-                          'display_name', a.display_name,
-                          'avatar_url', a.avatar_url,
-                          'type', a.type,
-                          'deleted_at', a.deleted_at
-                        ) AS x
-                   FROM conversation_members cm
-                   INNER JOIN actors a ON a.id = cm.actor_id
-                   WHERE cm.conversation_id = c.id AND cm.left_at IS NULL
-                   ORDER BY cm.joined_at
-                   LIMIT 9
-               ) t
-           ) END AS member_avatars,
-           (SELECT jsonb_build_object(
-                     'type', ev.type,
-                     'payload', ev.payload,
-                     'actor_id', ev.actor_id,
-                     'actor_name', a3.display_name,
-                     'actor_type', a3.type,
-                     'actor_deleted_at', a3.deleted_at,
-                     'withdrawn_at', ev.withdrawn_at,
-                     'created_at', ev.created_at
-                   )
-              FROM events ev
-              INNER JOIN actors a3 ON a3.id = ev.actor_id
-              WHERE ev.conversation_id = c.id
-                AND ev.moderation_deleted_at IS NULL
-              ORDER BY ev.event_seq DESC
-              LIMIT 1) AS last_event
-      FROM conversation_members m
-      INNER JOIN conversations c ON c.id = m.conversation_id
-      WHERE m.actor_id = ${actorId}
-        AND m.left_at IS NULL
-        AND m.hidden_from_list = false
-        AND c.dissolved_at IS NULL
-        AND (${cursor}::timestamptz IS NULL OR c.last_event_at < ${cursor}::timestamptz)
-      ORDER BY c.last_event_at DESC
-      LIMIT ${limit + 1}`;
+    WITH base AS (
+      SELECT c.*,
+             m.pinned             AS member_pinned,
+             m.muted_until        AS member_muted_until,
+             m.role               AS my_role,
+             m.last_read_event_seq AS my_last_read_seq
+        FROM conversation_members m
+        INNER JOIN conversations c ON c.id = m.conversation_id
+        WHERE m.actor_id = ${actorId}
+          AND m.left_at IS NULL
+          AND m.hidden_from_list = false
+          AND c.dissolved_at IS NULL
+          AND (${cursor}::timestamptz IS NULL OR c.last_event_at < ${cursor}::timestamptz)
+        ORDER BY c.last_event_at DESC
+        LIMIT ${limit + 1}
+    ),
+    unread AS (
+      SELECT b.id AS conversation_id,
+             COUNT(ev.id)::int AS n
+        FROM base b
+        LEFT JOIN events ev
+          ON ev.conversation_id = b.id
+         AND ev.actor_id <> ${actorId}
+         AND ev.event_seq > COALESCE(b.my_last_read_seq, 0)
+         AND ev.withdrawn_at IS NULL
+         AND ev.moderation_deleted_at IS NULL
+        GROUP BY b.id
+    ),
+    peer AS (
+      -- Direct peer is structural identity: keep the row even if they have
+      -- left (self-deletion closes group memberships but leaves direct
+      -- memberships open so the list title + tombstone avatar render).
+      SELECT DISTINCT ON (cm.conversation_id)
+             cm.conversation_id,
+             jsonb_build_object(
+               'actor_id',    a.id,
+               'display_name', a.display_name,
+               'avatar_url',  a.avatar_url,
+               'handle',      a.handle,
+               'type',        a.type,
+               'deleted_at',  a.deleted_at
+             ) AS peer
+        FROM base b
+        INNER JOIN conversation_members cm
+          ON cm.conversation_id = b.id
+         AND cm.actor_id <> ${actorId}
+        INNER JOIN actors a ON a.id = cm.actor_id
+        WHERE b.type = 'direct'
+    ),
+    group_preview AS (
+      -- WeChat fallback label for unnamed groups: first 6 active member
+      -- names, comma-joined. Title derivation in JS prefers group_name.
+      SELECT conversation_id,
+             string_agg(display_name, ', ' ORDER BY rn) AS preview
+        FROM (
+          SELECT cm.conversation_id,
+                 a.display_name,
+                 ROW_NUMBER() OVER (
+                   PARTITION BY cm.conversation_id ORDER BY cm.joined_at
+                 ) AS rn
+            FROM base b
+            INNER JOIN conversation_members cm
+              ON cm.conversation_id = b.id AND cm.left_at IS NULL
+            INNER JOIN actors a ON a.id = cm.actor_id
+            WHERE b.type = 'group' AND b.group_name IS NULL
+        ) ranked
+        WHERE rn <= 6
+        GROUP BY conversation_id
+    ),
+    member_avatars AS (
+      -- First 9 active members (by joined_at) as a jsonb array — fuels
+      -- the 1..9 group mosaic avatar. ROW_NUMBER picks the first 9 per
+      -- conversation, then jsonb_agg ORDER BY preserves that ranking.
+      SELECT conversation_id,
+             jsonb_agg(avatar ORDER BY rn) AS avatars
+        FROM (
+          SELECT cm.conversation_id,
+                 ROW_NUMBER() OVER (
+                   PARTITION BY cm.conversation_id ORDER BY cm.joined_at
+                 ) AS rn,
+                 jsonb_build_object(
+                   'actor_id',    a.id,
+                   'display_name', a.display_name,
+                   'avatar_url',  a.avatar_url,
+                   'type',        a.type,
+                   'deleted_at',  a.deleted_at
+                 ) AS avatar
+            FROM base b
+            INNER JOIN conversation_members cm
+              ON cm.conversation_id = b.id AND cm.left_at IS NULL
+            INNER JOIN actors a ON a.id = cm.actor_id
+            WHERE b.type = 'group'
+        ) ranked
+        WHERE rn <= 9
+        GROUP BY conversation_id
+    ),
+    last_event AS (
+      -- Most recent non-moderation-deleted event per conversation →
+      -- preview line on the list row.
+      SELECT DISTINCT ON (ev.conversation_id)
+             ev.conversation_id,
+             jsonb_build_object(
+               'type',             ev.type,
+               'payload',          ev.payload,
+               'actor_id',         ev.actor_id,
+               'actor_name',       a.display_name,
+               'actor_type',       a.type,
+               'actor_deleted_at', a.deleted_at,
+               'withdrawn_at',     ev.withdrawn_at,
+               'created_at',       ev.created_at
+             ) AS event
+        FROM base b
+        INNER JOIN events ev
+          ON ev.conversation_id = b.id AND ev.moderation_deleted_at IS NULL
+        INNER JOIN actors a ON a.id = ev.actor_id
+        ORDER BY ev.conversation_id, ev.event_seq DESC
+    )
+    SELECT b.*,
+           u.n            AS unread,
+           p.peer         AS peer,
+           gp.preview     AS group_preview,
+           ma.avatars     AS member_avatars,
+           le.event       AS last_event
+      FROM base b
+      LEFT JOIN unread         u  ON u.conversation_id  = b.id
+      LEFT JOIN peer           p  ON p.conversation_id  = b.id
+      LEFT JOIN group_preview  gp ON gp.conversation_id = b.id
+      LEFT JOIN member_avatars ma ON ma.conversation_id = b.id
+      LEFT JOIN last_event     le ON le.conversation_id = b.id
+      ORDER BY b.last_event_at DESC`;
 
   const hasMore = rows.length > limit;
   const page = hasMore ? rows.slice(0, limit) : rows;

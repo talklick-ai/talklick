@@ -860,33 +860,31 @@ describe('account deletion — delete bob@test.local (runs last)', () => {
   // not at collect time.
   const pathsBlockedByDeadPeer = ['messages', 'silent', 'defer'] as const;
   for (const path of pathsBlockedByDeadPeer) {
-    it(
-      `POST /conversations/:direct/${path} with deleted peer → 410 ACTOR_DELETED`,
-      { timeout: Slow },
-      async () => {
-        if (!scratch.bobButlerConvId) throw new Error('butler↔bob-helper direct conv missing');
-        const ref = scratch.messageEventId ?? 'evt_ref_placeholder';
-        const body =
-          path === 'messages'
-            ? {
-                type: 'message.text',
-                payload: { content: 'hello void', formatting: 'plain' },
-                client_id: '99999999-9999-9999-9999-999999999999',
-              }
-            : path === 'silent'
-              ? { in_response_to_event_id: ref }
-              : {
-                  in_response_to_event_id: ref,
-                  defer_until: new Date(Date.now() + 3_600_000).toISOString(),
-                };
-        const { status, body: resp } = await callJson<{ error: { code: string } }>(
-          `/v1/conversations/${scratch.bobButlerConvId}/${path}`,
-          { apiKey: butler, method: 'POST', body },
-        );
-        expect(status).toBe(410);
-        expect(resp.error.code).toBe('ACTOR_DELETED');
-      },
-    );
+    it(`POST /conversations/:direct/${path} with deleted peer → 410 ACTOR_DELETED`, {
+      timeout: Slow,
+    }, async () => {
+      if (!scratch.bobButlerConvId) throw new Error('butler↔bob-helper direct conv missing');
+      const ref = scratch.messageEventId ?? 'evt_ref_placeholder';
+      const body =
+        path === 'messages'
+          ? {
+              type: 'message.text',
+              payload: { content: 'hello void', formatting: 'plain' },
+              client_id: '99999999-9999-9999-9999-999999999999',
+            }
+          : path === 'silent'
+            ? { in_response_to_event_id: ref }
+            : {
+                in_response_to_event_id: ref,
+                defer_until: new Date(Date.now() + 3_600_000).toISOString(),
+              };
+      const { status, body: resp } = await callJson<{ error: { code: string } }>(
+        `/v1/conversations/${scratch.bobButlerConvId}/${path}`,
+        { apiKey: butler, method: 'POST', body },
+      );
+      expect(status).toBe(410);
+      expect(resp.error.code).toBe('ACTOR_DELETED');
+    });
   }
 
   it('POST /friends/requests to deleted bob → 410 ACTOR_DELETED', { timeout: Slow }, async () => {
