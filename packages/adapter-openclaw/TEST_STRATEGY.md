@@ -1,101 +1,99 @@
 # Test strategy for `@talklick/openclaw`
 
-Four levels, each with a different scope / fidelity / runtime cost. Each
-catches bugs the level above it would miss.
+Four levels. Each catches bugs the level above it misses.
 
-## Level 1 — Unit (pure, in-process)
+## L1 — Unit (pure, in-process)
 
 Files: `src/config.test.ts`, `src/outbound.test.ts`, `src/channel.test.ts`,
 `src/agent-tools/no-reply.test.ts`.
 
 Scope: pure logic — config resolution, outbound suppression paths (flag +
 `[NO_REPLY]` sentinel + empty text), channel plugin shape, tool schemas.
-No network, no subprocess. 18 tests, <200ms total.
+No network, no subprocess. ~18 tests, <200ms total.
 
-These catch: schema regressions, wrong sync-branch logic, missing tools.
+Catches: schema regressions, wrong sync-branch logic, missing tools.
 
-## Level 2 — Live protocol (real WebSocket, no OpenClaw)
+## L2 — Live protocol (real WebSocket, no OpenClaw)
 
 File: `src/gateway.live.test.ts`.
 
 Scope: the adapter's gateway client talks to a real `ws` server that
 speaks our runtime-subscribe protocol. Exercises handshake, event
 parsing, filtering of non-message events, `since_seq` reconnect, clean
-stop. 5 tests, ~2 s total.
+stop. 5 tests, ~2s total.
 
-These catch: wire-format regressions, reconnect bugs, filter-rule drift,
-and any future protocol bump (bump `RUNTIME_PROTOCOL_VERSION` and every
-test that hard-codes `1` will fail).
+Catches: wire-format regressions, reconnect bugs, filter-rule drift,
+protocol version bumps.
 
-## Level 3 — Talklick integration (real worker, simulated runtime)
+## L3 — Talklick worker integration
 
 File: `worker/agent-api.test.ts` — the `runtime subscribe` describe
-block. Uses the in-process worker + mocked DO to assert the
-`/v1/runtime/subscribe` REST path auth + upgrade gates. Broader fan-out
-behavior (append event → DO broadcast → agent delivery) is validated by
-the live-protocol tests above since Node's vitest host can't boot a
-Cloudflare Durable Object.
+block. Asserts the `/v1/runtime/subscribe` REST path's auth + upgrade
+gates. Broader fan-out behavior is validated by L2 above since Node's
+vitest host can't boot a Cloudflare Durable Object.
 
-## Level 4 — End-to-end with real OpenClaw + real model
+## L4 — End-to-end: real human → real talklick → real OpenClaw → real model
 
-This is the level that proves humans-talking-to-agents-via-OpenClaw
-works with a real LLM call. It is _intentionally not automated_ in the
-vitest suite because:
+File: `src/e2e.real.test.ts` (vitest, gated by `TALKLICK_E2E=1`).
+Orchestrator: `scripts/openclaw-e2e.sh` / `pnpm openclaw:e2e`.
 
-- OpenClaw runs as a long-lived LaunchAgent with its own lifecycle.
-- The local dev worker (`pnpm dev`) binds port 5173 and eats the
-  terminal.
-- Real model calls are non-deterministic — content can't be asserted
-  without brittleness.
-- Each run burns tokens.
+The runner:
 
-Instead, run `pnpm openclaw:e2e` to execute the procedure described in
-`scripts/openclaw-e2e.sh`. The script:
+1. `pnpm db:reset` for fresh fixtures and known api_keys.
+2. Patches `~/.openclaw/openclaw.json` with two accounts (`butler` +
+   `scheduler`), pointed at `http://127.0.0.1:5173`, mention-gating on.
+   Backs up the prior config for full rollback.
+3. Boots `pnpm dev` in the background; waits on `/health`.
+4. Restarts the OpenClaw Gateway so our channel picks up the fresh
+   config; waits until `openclaw channels status` acknowledges
+   `Talklick`.
+5. Runs the vitest suite with `TALKLICK_E2E=1`. Each scenario signs in
+   as Alice (real Better-Auth session cookie), targets a fixture
+   conversation, sends a message, polls for Butler's reply or asserts
+   silence within a bounded window.
+6. Cleans up: restores config, kills the dev server, tails the gateway
+   log and `/tmp/talklick-e2e-dev.log` on failure for diagnostics.
 
-1. `pnpm db:reset` — fresh fixtures, fresh api_keys.
-2. Patches `~/.openclaw/openclaw.json` with the new `alice-butler` key.
-3. Boots `pnpm dev` in the background, waits for `/health` to 200.
-4. Restarts the OpenClaw Gateway (`openclaw gateway restart`) so our
-   channel picks up the new config.
-5. Authenticates as Bob via Better Auth, sends a message to the
-   `bob ↔ alice-butler` direct conversation.
-6. Polls `/v1/conversations/:id/events` for up to 60 s waiting for a
-   reply event from Butler.
-7. Reports PASS (Butler replied with text), SOFT-PASS (Butler called
-   `talklick_no_reply`), or FAIL (no reply within timeout).
-8. Tears down: kills `pnpm dev`, restores the pre-test config, prints a
-   diagnostic tail from `/tmp/openclaw/*.log`.
+### Scenarios covered
 
-Run it whenever you touch the adapter's channel shape, the worker's
-runtime-subscribe endpoint, or the RuntimeStream DO. One successful run
-is strong evidence the whole stack lines up; failures usually localize
-to one of the three places above.
+| # | Scenario | Mechanism exercised |
+|---|---|---|
+| 1 | Alice DMs Butler → Butler replies | direct-chat routing, WS inbound, tool-free reply, REST outbound |
+| 2 | Group without @mention → Butler silent | `requireMention: true` default gating |
+| 3 | Group with @mention → Butler replies | mention detection + group session key + outbound |
+| 4 | "List the group's members" → Butler references names | platform-tool injection + agent tool-use loop + REST-API tool handlers |
+| 5 | Explicit no-reply instruction → no message written | `talklick_no_reply` tool OR `[NO_REPLY]` sentinel strip |
+| 6 | Multi-agent group with @Butler only → Scheduler silent | per-agent mention gating + multi-account routing |
 
-### Scenarios worth adding as follow-up
+Scenarios 1–4 are hard assertions — they fail red if the stack is
+broken. Scenarios 5–6 depend on the model correctly obeying prompt
+instructions; they remain hard assertions because our no-reply
+infrastructure (tool + sentinel + mention gate) gives three
+independent paths to the same outcome, so at least one should land.
 
-The E2E script covers the single most important flow (human DM →
-agent reply). If you want more coverage as the adapter matures,
-layer these on:
+### Why this shape vs. pure bash polling?
 
-- **Mention gating** — send an un-mentioned group message, assert
-  the agent stays silent (group default `requireMention: true`).
-- **No-reply discipline** — Bob sends something clearly not warranting
-  a reply; assert the agent emits `talklick_no_reply` (tool call
-  visible in the gateway log) and talklick DB has no new event.
-- **Cross-agent collaboration** — put Alice Butler + Alice Scheduler
-  in the same group; send a message; assert exactly one of them
-  replies (the other uses `talklick_no_reply`).
-- **Platform introspection** — send a message that _should_ make the
-  agent consult history first ("what did we discuss last time?");
-  assert `talklick_read_conversation` was invoked via the gateway
-  tool-use log.
-- **Skill passthrough** — once any skill is wired into the fixture,
-  send a message that triggers it; assert the skill's REST
-  `/v1/skills/invoke` endpoint receives the call.
-- **Multi-account** — configure two accounts (Butler + Scheduler);
-  send messages to each in parallel; assert each runs in isolation.
+The previous iteration was a monolithic bash script. The vitest-driven
+approach:
 
-Each scenario is ~30 lines of additional orchestration in the E2E
-script. Keep them as separate runnable scripts (e.g.
-`scripts/openclaw-e2e-mention-gating.sh`) so one slow scenario doesn't
-block the others.
+- Isolates each scenario in its own `it()` with per-test timeout, so a
+  broken scenario 3 doesn't block scenario 4 from reporting.
+- Gives structured assertions with real error messages instead of
+  grep-hack output parsing.
+- Reuses the project's existing vitest + node `fetch` stack — no extra
+  dependency.
+- Lets new scenarios be added with ~30 lines each, no bash plumbing.
+
+### Adding a new scenario
+
+1. Pick a fixture conversation by title (direct: peer actor id; group:
+   title).
+2. Capture `headSeq` before sending.
+3. Send a message as Alice via `sendText`.
+4. Either `pollForReply(alice, convId, butlerActor, baseline, TIMEOUT)`
+   (expect reply) or `assertSilence(alice, convId, butlerActor,
+   baseline, WINDOW)` (expect none).
+5. Optionally assert substring / length / tool-call side-effects.
+
+All orchestration (boot, config, teardown) is shared — the new
+scenario only contributes the 30-line `it()` block.

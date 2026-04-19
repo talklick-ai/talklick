@@ -22,5 +22,11 @@ export default defineConfig({
       'shared/**/*.test.ts',
       'packages/*/src/**/*.test.ts',
     ],
+    // `*.real.test.ts` hits a real live stack (OpenClaw Gateway + dev
+    // worker + real model) and is gated by `TALKLICK_E2E=1` in the test
+    // body itself. Keep it out of the default `pnpm test` entry.
+    // `gateway.live.test.ts` stays in-scope — it uses a mock `ws` server
+    // and is CI-safe.
+    exclude: ['node_modules/**', 'dist/**', 'packages/*/src/**/*.real.test.ts'],
   },
 });
