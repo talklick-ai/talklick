@@ -8,7 +8,7 @@
 # that what gets published exactly matches main.
 set -euo pipefail
 
-REMOTE_URL="git@github.com:BingoWon/talklick-skills.git"
+REMOTE_URL="https://github.com/BingoWon/talklick-skills.git"
 PREFIX="skills"
 REMOTE_NAME="talklick-skills"
 DRY_RUN="${1:-}"
@@ -33,6 +33,6 @@ if [ "$DRY_RUN" = "--dry-run" ]; then
   exit 0
 fi
 
-echo "▶ Pushing to $REMOTE_NAME:main…"
-git push "$REMOTE_NAME" "$SPLIT_REF:refs/heads/main"
+echo "▶ Pushing to $REMOTE_NAME:main (force — monorepo is authoritative)…"
+git push --force "$REMOTE_NAME" "$SPLIT_REF:refs/heads/main"
 echo "✓ Published."
