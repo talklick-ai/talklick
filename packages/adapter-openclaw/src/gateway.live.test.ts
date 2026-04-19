@@ -69,7 +69,13 @@ async function startServer(
 }
 
 function account(baseUrl: string): ResolvedTalklickAccount {
-  return { accountId: 'live-test', apiKey: 'tlk_test_live', baseUrl };
+  return {
+    accountId: 'live-test',
+    apiKey: 'tlk_test_live',
+    baseUrl,
+    configured: true,
+    enabled: true,
+  };
 }
 
 async function waitFor<T>(poll: () => T | undefined, timeoutMs = 2000): Promise<T> {

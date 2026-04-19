@@ -141,6 +141,16 @@ export interface ChannelConfigAdapter<TAccount> {
   listAccountIds: (cfg: unknown) => string[];
   resolveAccount: (cfg: unknown, accountId: string) => TAccount | undefined;
   defaultAccountId: (cfg: unknown) => string | undefined;
+  /** OpenClaw's gateway skips `startAccount` on accounts that report
+   *  `isConfigured === false`. Return `true` once we've got an api_key. */
+  isConfigured?: (account: TAccount) => boolean;
+  /** Lightweight summary surfaced by `openclaw channels status`. */
+  describeAccount?: (account: TAccount) => {
+    accountId: string;
+    enabled?: boolean;
+    configured?: boolean;
+    linked?: boolean;
+  };
 }
 
 /**

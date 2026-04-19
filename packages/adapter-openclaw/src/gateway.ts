@@ -10,34 +10,36 @@ import {
 } from '@talklick/adapter-shared/runtime-protocol';
 import type { ResolvedTalklickAccount } from './config';
 import type { ChannelGatewayAdapter, ChatType, InboundEnvelope } from './openclaw-contract';
+import { clientFor } from './rest';
 
 /**
  * Long-lived WebSocket subscription to `wss://<base>/v1/runtime/subscribe`,
- * shaped to OpenClaw's real `ChannelGatewayAdapter` contract (see
- * `openclaw/plugin-sdk/src/channels/plugins/types.adapters.d.ts`).
+ * shaped to OpenClaw's real `ChannelGatewayAdapter` contract.
  *
  *   - `startAccount(ctx)` — called once per account when the Gateway boots.
  *     Opens the WS, handshakes, then holds the connection for life. The
- *     caller's `ctx.abortSignal` (AbortSignal) signals shutdown.
- *   - `stopAccount(ctx)` — best-effort hard-close, in case the runtime
- *     shuts an account down outside of the abortSignal path.
+ *     runtime's `abortSignal` signals shutdown.
+ *   - `stopAccount` — no-op; abortSignal is the canonical stop channel.
  *
- * Inbound flow (into the agent loop): currently we parse events into
- * `InboundEnvelope` and log them. Dispatching into OpenClaw's agent loop
- * requires `ctx.channelRuntime.reply.dispatchReplyWithBufferedBlockDispatcher`
- * with a deliver callback that POSTs back to talklick. That dispatcher is
- * wired up conditionally below — when `channelRuntime` is available we
- * use it, otherwise we fall back to the envelope-logging path (useful
- * for protocol-level tests and manual inspection without triggering
- * model calls).
+ * Inbound flow (into the agent loop): on each `message.*` event we build a
+ * `MsgContext`, resolve the agent route via `channelRuntime.routing`, record
+ * the inbound into the session store via `channelRuntime.session`, then kick
+ * off `channelRuntime.reply.dispatchReplyWithBufferedBlockDispatcher` with a
+ * `deliver` callback that POSTs the model's reply back to talklick via REST.
+ * Mirrors the pattern bundled channels (weixin) use — using only the public
+ * `ChannelRuntimeSurface` contract so this stays host-version-tolerant.
  *
- * Outbound: the `deliver` callback closes over the account's REST client
- * and maps the OpenClaw `ReplyPayload` to `POST /v1/conversations/:id/
- * messages` — same code path our standalone outbound adapter uses.
+ * Outbound path inside `deliver` respects the same two no-reply
+ * mechanisms our standalone outbound adapter uses: an upstream
+ * `suppressOutbound` flag (reserved for tool-based silence — OpenClaw
+ * will wire this via the `talklick_no_reply` tool as that plumbing
+ * lands) and the `[NO_REPLY]` text sentinel stripped at the deliver
+ * boundary.
  */
 
 const CLIENT_NAME = '@talklick/openclaw';
 const CLIENT_VERSION = '0.0.0';
+const NO_REPLY_SENTINEL = /^\s*\[NO_REPLY\]\s*$/u;
 
 interface EventPayload {
   id: string;
@@ -89,11 +91,6 @@ function envelopeFromEvent(
   };
 }
 
-/**
- * Internal connection runner. Handles handshake + event parsing + reconnect
- * with exponential backoff. Runs until `abortSignal` fires. `onInbound`
- * receives every message-type event.
- */
 export async function runConnection(params: {
   account: ResolvedTalklickAccount;
   abortSignal: AbortSignal;
@@ -198,7 +195,7 @@ export async function runConnection(params: {
         }
       });
       ws.addEventListener('error', () => {
-        // close will fire next.
+        /* close follows; reconnect handled below */
       });
     });
 
@@ -208,43 +205,232 @@ export async function runConnection(params: {
   }
 }
 
+// ---------------------------------------------------------------------------
+// OpenClaw-contract bridging
+// ---------------------------------------------------------------------------
+
+interface RoutingSurface {
+  resolveAgentRoute: (params: {
+    cfg: unknown;
+    channel: string;
+    accountId: string;
+    peer: { kind: ChatType; id: string };
+  }) => { agentId?: string; sessionKey?: string; mainSessionKey?: string };
+}
+
+interface ReplySurface {
+  finalizeInboundContext: (ctx: Record<string, unknown>) => Record<string, unknown>;
+  dispatchReplyWithBufferedBlockDispatcher: (params: {
+    ctx: Record<string, unknown>;
+    cfg: unknown;
+    dispatcherOptions: {
+      deliver: (
+        payload: { text?: string; mediaUrls?: string[] },
+        info: { kind: string },
+      ) => Promise<void>;
+      onSkip?: (params: { reason: string }) => void;
+      onError?: (err: unknown) => void;
+    };
+  }) => Promise<unknown>;
+}
+
+interface SessionSurface {
+  resolveStorePath?: (store: unknown, params: { agentId?: string }) => string;
+  recordInboundSession?: (params: {
+    storePath: string;
+    sessionKey?: string;
+    ctx: Record<string, unknown>;
+    updateLastRoute?: {
+      sessionKey?: string;
+      channel: string;
+      to?: string;
+      accountId?: string;
+    };
+  }) => Promise<void>;
+}
+
+interface TalklickChannelRuntime {
+  routing?: RoutingSurface;
+  reply?: ReplySurface;
+  session?: SessionSurface;
+}
+
+/** Build the minimal MsgContext OpenClaw's dispatch path expects. */
+function buildMsgContext(env: InboundEnvelope, sessionKey: string | undefined) {
+  return {
+    Body: env.text,
+    CommandBody: env.text,
+    RawBody: env.text,
+    BodyForAgent: env.text,
+    BodyForCommands: env.text,
+    From: env.senderId,
+    To: env.peer.id,
+    MessageSid: env.messageId,
+    AccountId: env.accountId,
+    ChatType: env.peer.kind === 'group' ? 'group' : 'direct',
+    IsGroup: env.peer.kind === 'group',
+    ...(env.replyToMessageId ? { ReplyToId: env.replyToMessageId } : {}),
+    ...(sessionKey ? { SessionKey: sessionKey } : {}),
+    CommandAuthorized: true,
+  };
+}
+
 /**
- * OpenClaw-contract adapter. `startAccount` is invoked per account on
- * Gateway boot; we fire off the long-lived subscription and return
- * immediately so the Gateway can consider the account "started". The
- * subscription lives until `abortSignal` fires (which OpenClaw triggers
- * on shutdown / reload).
+ * Turn a single talklick inbound event into an agent turn. Called from
+ * within `startAccount`'s WS loop. Short-circuits if the runtime surface
+ * we need isn't on the context — in that case we still get the
+ * protocol-level subscription working, just without triggering model
+ * calls (the Gateway logs the missing runtime, and no reply is produced).
  */
+async function handleInbound(params: {
+  env: InboundEnvelope;
+  account: ResolvedTalklickAccount;
+  cfg: unknown;
+  channelRuntime: TalklickChannelRuntime;
+  log?: { info?: (m: string) => void; warn?: (m: string) => void };
+}): Promise<void> {
+  const { env, account, cfg, channelRuntime, log } = params;
+  const routing = channelRuntime.routing;
+  const reply = channelRuntime.reply;
+  if (!routing || !reply) {
+    log?.warn?.(`[talklick:${account.accountId}] channelRuntime missing routing/reply surface`);
+    return;
+  }
+
+  const route = routing.resolveAgentRoute({
+    cfg,
+    channel: 'talklick',
+    accountId: account.accountId,
+    peer: env.peer,
+  });
+  if (!route.agentId) {
+    log?.warn?.(
+      `[talklick:${account.accountId}] no agent route for peer ${env.peer.kind}:${env.peer.id}`,
+    );
+    return;
+  }
+
+  const msgCtx = buildMsgContext(env, route.sessionKey);
+
+  // Record the inbound into the agent's session store if that surface is
+  // available. Without it the agent loop may still be able to reply based
+  // on the single inbound payload but won't have persistent history. Best-
+  // effort; a failure here is logged and we proceed.
+  const session = channelRuntime.session;
+  if (session?.resolveStorePath && session.recordInboundSession) {
+    try {
+      const storePath = session.resolveStorePath(
+        (cfg as { session?: { store?: unknown } } | undefined)?.session?.store,
+        { agentId: route.agentId },
+      );
+      await session.recordInboundSession({
+        storePath,
+        sessionKey: route.sessionKey,
+        ctx: msgCtx,
+        updateLastRoute: {
+          sessionKey: route.mainSessionKey,
+          channel: 'talklick',
+          to: env.peer.id,
+          accountId: account.accountId,
+        },
+      });
+    } catch (err) {
+      log?.warn?.(`[talklick:${account.accountId}] recordInboundSession failed: ${String(err)}`);
+    }
+  }
+
+  const finalized = reply.finalizeInboundContext(msgCtx);
+  const client = clientFor(account);
+
+  try {
+    await reply.dispatchReplyWithBufferedBlockDispatcher({
+      ctx: finalized,
+      cfg,
+      dispatcherOptions: {
+        deliver: async (payload) => {
+          const text = (payload.text ?? '').trim();
+          if (!text || NO_REPLY_SENTINEL.test(text)) {
+            log?.info?.(`[talklick:${account.accountId}] reply suppressed for ${env.messageId}`);
+            return;
+          }
+          await client.sendMessage(env.peer.id, {
+            type: 'message.text',
+            payload: { content: text, formatting: 'plain' },
+          });
+        },
+        onSkip: ({ reason }) => {
+          log?.info?.(
+            `[talklick:${account.accountId}] dispatch skipped (${reason}) for ${env.messageId}`,
+          );
+        },
+        onError: (err) => {
+          log?.warn?.(`[talklick:${account.accountId}] dispatch error: ${String(err)}`);
+        },
+      },
+    });
+  } catch (err) {
+    log?.warn?.(
+      `[talklick:${account.accountId}] dispatchReply failed for ${env.messageId}: ${String(err)}`,
+    );
+  }
+}
+
 export const talklickGatewayAdapter: ChannelGatewayAdapter<ResolvedTalklickAccount> = {
   async startAccount(ctx) {
-    // Fire-and-forget: the subscription runs in the background until
-    // `abortSignal` aborts. We do NOT await its completion because
-    // `startAccount` must resolve quickly so the Gateway can mark the
-    // account active. Errors propagate via `log.warn`.
-    void runConnection({
+    const channelRuntime = ctx.channelRuntime as TalklickChannelRuntime | undefined;
+    // `running: true` + `lastStartAt` flip the gateway's health monitor
+    // out of the "stopped" probe state. Without these the health monitor
+    // would restart us in a loop (same convention bundled channels use).
+    const now = Date.now();
+    (ctx.setStatus as unknown as (next: Record<string, unknown>) => void)({
+      accountId: ctx.accountId,
+      running: true,
+      connected: true,
+      linked: true,
+      configured: true,
+      enabled: true,
+      healthState: 'healthy',
+      lastStartAt: now,
+      lastConnectedAt: now,
+      lastEventAt: now,
+    });
+
+    // IMPORTANT: `startAccount` must remain pending for the lifetime of
+    // the account — the gateway treats resolution as "account stopped"
+    // and will loop-restart us. We await the connection runner; it only
+    // returns when `abortSignal` aborts on shutdown/reload.
+    await runConnection({
       account: ctx.account,
       abortSignal: ctx.abortSignal,
       log: ctx.log,
       onInbound: async (env) => {
-        // Dispatch path: when OpenClaw provides `channelRuntime.reply`,
-        // that's where we hand the inbound envelope off to the agent
-        // loop. Without it (local protocol-only tests), we log and
-        // keep going — the subscription itself is what gets tested.
-        ctx.log?.info?.(
-          `[talklick:${ctx.accountId}] inbound ${env.messageId} from ${env.senderId} in ${env.peer.id}`,
-        );
-        const reply = ctx.channelRuntime?.reply as
-          | { dispatchReplyWithBufferedBlockDispatcher?: Function }
-          | undefined;
-        const dispatch = reply?.dispatchReplyWithBufferedBlockDispatcher;
-        if (typeof dispatch !== 'function') return;
-        // Full dispatch wiring is not yet implemented — the call below
-        // is a placeholder shape. See TEST_STRATEGY.md ("Remaining gap")
-        // for the outstanding adapter-slot work.
+        // Refresh lastEventAt so the health monitor sees a live channel.
+        (ctx.setStatus as unknown as (next: Record<string, unknown>) => void)({
+          accountId: ctx.accountId,
+          running: true,
+          connected: true,
+          linked: true,
+          configured: true,
+          enabled: true,
+          healthState: 'healthy',
+          lastEventAt: Date.now(),
+          lastInboundAt: Date.now(),
+        });
+        if (!channelRuntime) {
+          ctx.log?.info?.(
+            `[talklick:${ctx.accountId}] inbound ${env.messageId} received (no channelRuntime — skipping dispatch)`,
+          );
+          return;
+        }
+        await handleInbound({
+          env,
+          account: ctx.account,
+          cfg: ctx.cfg,
+          channelRuntime,
+          log: ctx.log,
+        });
       },
     });
-    ctx.setStatus({ accountId: ctx.accountId, linked: true, label: 'subscribed' });
-    return;
   },
 
   async stopAccount(_ctx) {

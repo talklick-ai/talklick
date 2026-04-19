@@ -87,34 +87,45 @@ approach:
 ### Current E2E status (as of this commit)
 
 Against a real local OpenClaw Gateway + real dev worker + real model,
-the suite reports **2/6 pass, 4/6 fail** — and the distinction is
-informative:
+the suite reports **2/6 pass, 4/6 fail**.
 
-**Passing**
+**Passing (silence-based — confirm install + gating work)**
 - Scenario 2 (group without @mention → Butler silent)
 - Scenario 5 (explicit no-reply instruction → no message written)
 
-**Failing**
+**Failing (reply-expected — reveal the remaining integration gap)**
 - Scenarios 1, 3, 4, 6 — all fail identically with "expected reply,
   got silence within 90s".
 
-The failure is a single known gap: our `startAccount` adapter opens
-the talklick WebSocket subscription and correctly parses inbound
-`InboundEnvelope`s, but the final hand-off into OpenClaw's agent loop
-(`ctx.channelRuntime.reply.dispatchReplyWithBufferedBlockDispatcher`)
-is not yet wired. Without that call the model is never invoked, so
-no reply is ever produced — which the silence-based scenarios happen
-to expect. The restart-loop from OpenClaw's health monitor is already
-gone (contract shape matches); remaining work is strictly the
-dispatcher plumbing.
+The failure has a single root cause: OpenClaw's gateway never calls
+our `gateway.startAccount` lifecycle at all. All preceding surfaces
+work — the plugin is discovered (`openclaw plugins list` →
+`talklick | loaded`), the channel is registered (`openclaw channels
+list` → `Talklick butler: url:…`), config resolves (`isConfigured` /
+`describeAccount` return true), the health-monitor restart loop is
+gone — but the account row in `openclaw channels status` is missing
+the `running` / `configured` / `enabled` status tokens that bundled
+channels (Telegram, Weixin) show. Until those flip true, the gateway
+treats the account as dormant and skips invoking `startAccount` on
+boot, so no WebSocket subscription opens and no model turns ever
+fire.
 
-Wiring that dispatcher correctly requires studying OpenClaw's
-`ChannelRuntimeSurface` and the dispatcher's context shape in
-`openclaw/plugin-sdk/src/channels/reply-dispatch-*.d.ts`. When that
-lands, the four failing scenarios should flip green immediately —
-the subscription, the inbound parse, the outbound REST POST, and all
-six platform/no-reply tools are already in place; the model turn is
-the only missing link.
+The remaining work is fitting one more ChannelPlugin slot — most
+likely a `status` / `ChannelStatusAdapter` or an additional `config`
+helper — that drives the status-computation path to `running: true`.
+When that lands, the four failing scenarios should flip green
+immediately: the subscription runner, inbound envelope parse, full
+`dispatchReplyWithBufferedBlockDispatcher` wiring with a
+`deliver`-based REST POST, and all six agent tools are already in
+place. The model turn is the only missing link.
+
+Full implementation references in-tree:
+- `src/gateway.ts` — `startAccount` / `stopAccount` + `runConnection`
+  + `handleInbound` (matches OpenClaw's real `ChannelGatewayAdapter`).
+- `src/config.ts` — `ChannelConfigAdapter` with `listAccountIds`,
+  `resolveAccount`, `isConfigured`, `describeAccount`.
+- `src/outbound.ts` — REST POST with `[NO_REPLY]` sentinel strip.
+- `src/agent-tools/*` — 5 injected tools.
 
 ### Adding a new scenario
 

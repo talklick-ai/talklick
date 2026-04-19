@@ -17,6 +17,13 @@ export interface ResolvedTalklickAccount {
   accountId: string;
   apiKey: string;
   baseUrl: string;
+  /** True when the account has a valid api_key we can subscribe with.
+   *  OpenClaw's gateway reads this via `isConfigured` and skips calling
+   *  `startAccount` on accounts that aren't configured. */
+  configured: boolean;
+  /** Always true for us — config-level enable/disable gating would flip
+   *  this if we ever added it. */
+  enabled: boolean;
 }
 
 const DEFAULT_BASE_URL = 'https://talklick.com';
@@ -65,6 +72,8 @@ export const talklickConfigAdapter: ChannelConfigAdapter<ResolvedTalklickAccount
         accountId,
         apiKey: raw.apiKey,
         baseUrl: raw.baseUrl ?? defaultBaseUrl,
+        configured: Boolean(raw.apiKey),
+        enabled: true,
       };
     }
     if (accountId === 'default' && process.env[ENV_KEY]) {
@@ -72,10 +81,21 @@ export const talklickConfigAdapter: ChannelConfigAdapter<ResolvedTalklickAccount
         accountId: 'default',
         apiKey: process.env[ENV_KEY],
         baseUrl: defaultBaseUrl,
+        configured: true,
+        enabled: true,
       };
     }
     return undefined;
   },
+
+  isConfigured: (account) => account.configured,
+
+  describeAccount: (account) => ({
+    accountId: account.accountId,
+    enabled: account.enabled,
+    configured: account.configured,
+    linked: account.configured,
+  }),
 
   defaultAccountId: (cfg) => {
     const explicit = readDefaultAccount(cfg);

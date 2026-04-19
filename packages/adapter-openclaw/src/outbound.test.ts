@@ -17,6 +17,8 @@ function freshAccount(): ResolvedTalklickAccount {
     accountId: 'test',
     apiKey: 'tlk_test_abc',
     baseUrl: 'http://127.0.0.1:8787',
+    configured: true,
+    enabled: true,
   };
 }
 

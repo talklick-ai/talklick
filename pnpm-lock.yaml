@@ -177,6 +177,9 @@ importers:
       openclaw:
         specifier: '>=2026.4.0'
         version: 2026.4.15(@emnapi/core@1.9.2)(@emnapi/runtime@1.10.0)(@napi-rs/canvas@0.1.99)(@types/express@5.0.6)(apache-arrow@18.1.0)(hono@4.12.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(typescript@5.9.3)
+      zod:
+        specifier: ^4.3.6
+        version: 4.3.6
     devDependencies:
       '@types/ws':
         specifier: ^8.18.1
@@ -190,9 +193,6 @@ importers:
       ws:
         specifier: ^8.20.0
         version: 8.20.0
-      zod:
-        specifier: ^4.3.6
-        version: 4.3.6
 
   packages/adapter-shared:
     dependencies:

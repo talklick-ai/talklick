@@ -34,11 +34,11 @@
     }
   },
   "peerDependencies": {
-    "openclaw": ">=2026.4.0",
-    "zod": "^4.3.6"
+    "openclaw": ">=2026.4.0"
   },
   "dependencies": {
-    "@talklick/adapter-shared": "workspace:*"
+    "@talklick/adapter-shared": "workspace:*",
+    "zod": "^4.3.6"
   },
   "devDependencies": {
     "@types/ws": "^8.18.1",
