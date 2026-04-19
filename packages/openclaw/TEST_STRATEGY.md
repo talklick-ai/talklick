@@ -1,4 +1,4 @@
-# Test strategy for `@talklick/adapter-openclaw`
+# Test strategy for `@talklick/openclaw`
 
 Four levels. Each catches bugs the level above it misses.
 
@@ -129,7 +129,8 @@ plugin (Stream-mode WS). In order of discovery:
 Plus one worker-side fix: `/v1/runtime/subscribe` forwards `c.req.raw`
 to the RuntimeStream DO directly. Wrapping it in `new Request(req,
 {headers})` to inject identity breaks the WS upgrade inside Miniflare.
-Identity is stashed via a separate `/prepare-upgrade` POST.
+Identity (+ `current_seq` highwater) is stashed via a separate
+`/attach` POST immediately before the upgrade forward.
 
 ### Narrow probe
 

@@ -126,4 +126,4 @@ This repository is a public mirror; the authoritative source lives in the privat
 
 ## License
 
-[MIT](./LICENSE) © BingoWon
+[MIT](./LICENSE) © Bin Wang

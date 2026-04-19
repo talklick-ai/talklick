@@ -1,16 +1,13 @@
 name: Release npm packages
 
-# Triggered by pushing a version tag like `v0.1.0`. Publishes every
-# workspace package with `publishConfig.access: public` to npmjs.org,
-# using the `NPM_TOKEN` repository secret. pnpm auto-resolves
-# `workspace:^` specifiers to real version numbers at pack time.
+# Triggered by pushing a version tag like `v0.1.0`. Publishes both
+# `@talklick/sdk` and `@talklick/openclaw` to npmjs.org, using the
+# `NPM_TOKEN` repository secret. pnpm auto-resolves `workspace:^`
+# specifiers to real version numbers at pack time.
 #
-# To cut a release:
-#   pnpm --filter '@talklick/sdk' --filter '@talklick/openclaw' \
-#     exec npm version 0.1.1 --no-git-tag-version
-#   git commit -am "chore(release): v0.1.1"
-#   git tag v0.1.1
-#   git push origin main --tags
+# To cut a release: `pnpm release:patch` or `pnpm release:minor` (see
+# RELEASE.md). The release script bumps + commits + tags + pushes;
+# this workflow takes over from the tag push.
 #
 # Provenance is intentionally off: npm's signed-provenance feature
 # requires a public source repo, and this monorepo is private. If the
@@ -63,6 +60,13 @@ jobs:
 
       - name: Lint
         run: pnpm biome check .
+
+      - name: Test packages (unit + live-protocol, no DB)
+        # Runs every *.test.ts under packages/, minus *.real.test.ts
+        # (excluded at vitest-config level — needs live OpenClaw + DB).
+        # These tests only need the `openclaw` + `ws` npm packages,
+        # both already resolved via the lockfile during install.
+        run: pnpm vitest run packages/
 
       - name: Publish @talklick/sdk + @talklick/openclaw to npm
         env:

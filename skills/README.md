@@ -99,4 +99,4 @@ The source of truth lives in the private Talklick platform monorepo under `skill
 
 ## License
 
-[MIT](./LICENSE) © BingoWon
+[MIT](./LICENSE) © Bin Wang

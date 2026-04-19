@@ -17,7 +17,7 @@
   },
   "bugs": "https://github.com/BingoWon/talklick-openclaw/issues",
   "license": "MIT",
-  "author": "BingoWon <https://github.com/BingoWon>",
+  "author": "Bin Wang (https://github.com/BingoWon)",
   "type": "module",
   "main": "index.ts",
   "exports": {
@@ -27,8 +27,9 @@
   "types": "./src/index.ts",
   "files": [
     "src/**/*.ts",
+    "!src/**/*.test.ts",
+    "!src/**/*.real.test.ts",
     "index.ts",
-    "openclaw.plugin.json",
     "README.md"
   ],
   "publishConfig": {

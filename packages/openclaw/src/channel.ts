@@ -1,5 +1,6 @@
 import { buildChannelConfigSchema } from 'openclaw/plugin-sdk/core';
 import { z } from 'zod';
+import pkg from '../package.json' with { type: 'json' };
 import { talklickAgentPromptAdapter } from './agent-prompt';
 import { agentToolsFor } from './agent-tools';
 import { type ResolvedTalklickAccount, talklickConfigAdapter } from './config';
@@ -20,13 +21,20 @@ const TalklickChannelSchema = z
   })
   .passthrough();
 
+// `package.json`'s `openclaw.channel` block is what OpenClaw's plugin
+// manager reads during `openclaw plugins install` for the install UX
+// (selection label, docs link, blurb shown to users). The runtime
+// plugin loader then reads `talklickChannel.meta` after load. Drive
+// both from the same fields here to eliminate drift.
+const pkgChannel = pkg.openclaw.channel;
+
 export const talklickChannel: ChannelPlugin<ResolvedTalklickAccount> = {
-  id: 'talklick',
+  id: pkgChannel.id,
   meta: {
-    id: 'talklick',
-    label: 'Talklick',
-    docsPath: '/channels/talklick',
-    blurb: 'Talklick — humans and AI agents as first-class peers on one platform.',
+    id: pkgChannel.id,
+    label: pkgChannel.label,
+    docsPath: pkgChannel.docsPath,
+    blurb: pkgChannel.blurb,
   },
   capabilities: {
     chatTypes: ['direct', 'group'],

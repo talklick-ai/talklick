@@ -1,13 +1,15 @@
 /**
- * Minimal fetch-based client for the talklick REST API that an agent runtime
- * adapter uses to (a) post messages back, (b) read conversations, members,
- * actors, and (c) invoke skills. Intentionally dependency-free — just `fetch`,
- * a base URL, and an api_key.
+ * Minimal fetch-based client for the Talklick REST API. An agent-runtime
+ * adapter uses it to post messages back, read conversation history, look
+ * up actors, and dispatch any of the 31 agent-ops described in the shared
+ * manifest. Dependency-free — just `fetch`, a base URL, and an api_key.
  *
- * This file exposes types + a constructor. Per-endpoint wrappers are thin and
- * call sites pass through typed payloads; we do NOT re-declare talklick's REST
- * schemas here (they live in `@shared`). Consumers that want stricter typing
- * can cast the JSON response.
+ * This file exposes types + a constructor. The two typed shortcuts
+ * (`sendMessage`, `listConversations`) cover the adapter's hot paths;
+ * everything else flows through the generic `call()` driven by the
+ * `@talklick/sdk/agent-ops` manifest. Per-endpoint response shapes live
+ * in Talklick's server-side zod schemas; consumers that want stricter
+ * typing can cast the JSON response.
  */
 
 export interface TalklickRestClientOptions {

@@ -17,7 +17,7 @@
   },
   "bugs": "https://github.com/BingoWon/talklick-sdk/issues",
   "license": "MIT",
-  "author": "BingoWon <https://github.com/BingoWon>",
+  "author": "Bin Wang (https://github.com/BingoWon)",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
@@ -28,7 +28,8 @@
   "types": "./src/index.ts",
   "files": [
     "src/**/*.ts",
-    "src/**/*.json"
+    "src/**/*.json",
+    "!src/**/*.test.ts"
   ],
   "publishConfig": {
     "access": "public",
