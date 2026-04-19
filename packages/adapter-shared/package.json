@@ -1,11 +1,12 @@
 {
   "name": "@talklick/adapter-shared",
   "version": "0.0.0",
-  "description": "Runtime-agnostic helpers shared across talklick agent-runtime adapters (WS protocol, REST client).",
+  "description": "Runtime-agnostic helpers shared across talklick agent-runtime adapters (agent-op manifest, WS protocol, REST client).",
   "private": true,
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./agent-ops": "./src/agent-ops.ts",
     "./runtime-protocol": "./src/runtime-protocol.ts",
     "./rest-client": "./src/rest-client.ts"
   },

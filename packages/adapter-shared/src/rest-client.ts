@@ -89,23 +89,15 @@ export function createTalklickRestClient(opts: TalklickRestClientOptions) {
   return {
     baseUrl,
     call,
-    /** Typed shortcut for the endpoints an adapter uses most. Payload shapes
-     *  are loose — see `@shared` schemas in the main talklick repo for the
-     *  canonical types. */
+    /** Typed shortcut used on the adapter's hot paths (inbound deliver +
+     *  directory listing). Every other endpoint goes through `call`
+     *  driven by the shared `agent-ops` manifest. */
     sendMessage: (conversationId: string, body: unknown) =>
       call<{ event_id: string; event_seq: number; created_at: string }>(
         `/v1/conversations/${conversationId}/messages`,
         { method: 'POST', body },
       ),
-    readConversationEvents: (
-      conversationId: string,
-      query?: { limit?: number; before?: string; after?: string; types?: string },
-    ) => call<{ events: unknown[] }>(`/v1/conversations/${conversationId}/events`, { query }),
-    getSelf: () => call<unknown>('/v1/self'),
     listConversations: () => call<{ conversations: unknown[] }>('/v1/conversations'),
-    getConversation: (conversationId: string) =>
-      call<unknown>(`/v1/conversations/${conversationId}`),
-    getActor: (actorId: string) => call<unknown>(`/v1/actors/${actorId}`),
   };
 }
 

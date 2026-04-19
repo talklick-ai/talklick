@@ -21,7 +21,8 @@
  *
  *   4. Platform introspection — Alice asks Butler about group members;
  *      Butler's reply references names it could only have learned via
- *      `talklick_list_members` / `talklick_get_actor`.
+ *      the unified `talklick` tool (`op: "get_conversation"` or
+ *      `"get_actor_profile"`).
  *
  *   5. No-reply discipline — Alice explicitly instructs Butler to call
  *      `talklick_no_reply`; no user-visible event is appended (tool
@@ -349,7 +350,7 @@ if (process.env.TALKLICK_E2E !== '1') {
         await sendText(
           alice,
           group.id,
-          '@Butler — list the display names of everyone currently in this group, verbatim, as a short comma-separated sentence. Use your tools if needed.',
+          '@Butler — list the display names of everyone currently in this group, verbatim, as a short comma-separated sentence. Use the `talklick` tool with `op="get_conversation"` if you need to look up the membership.',
         );
         const { event } = await pollForReply(
           alice,

@@ -1,24 +1,28 @@
 import { talklickConfigAdapter } from '../config';
 import type { ChannelAgentTool, ChannelAgentToolFactory } from '../openclaw-contract';
 import { talklickNoReplyTool } from './no-reply';
-import { platformTools } from './platform';
+import { talklickOpTool } from './talklick';
 
 /**
  * Factory called once per OpenClaw binding. Returns:
- *   • `talklick_no_reply` — structured silence escape hatch.
- *   • Four platform introspection tools scoped to the account's api_key.
+ *   • `talklick_no_reply` — structured silence escape hatch. OpenClaw is
+ *     a chat-paradigm runtime (assistant text IS the reply), so we need
+ *     an explicit, provider-enforced "do not emit any reply" signal.
+ *     MCP/Skill agents don't need this — their paradigm is tool-use:
+ *     not calling `send_message` already means silence.
  *
- * The factory runs synchronously because OpenClaw enumerates tools during
- * plugin discovery. Platform tool handlers are async — they lazy-build
- * their REST client the first time the model invokes them.
+ *   • `talklick` — the unified agent-op dispatcher, shape-identical to
+ *     the Skills `tlk.py` CLI. One tool exposes all 31 ops via `{op,
+ *     args}`. When the account is unconfigured (no api_key yet), we
+ *     return only the no-reply tool.
  */
 export const agentToolsFor: ChannelAgentToolFactory = (params): ChannelAgentTool[] => {
   const accountId = talklickConfigAdapter.defaultAccountId(params.cfg);
   if (!accountId) return [talklickNoReplyTool];
   const account = talklickConfigAdapter.resolveAccount(params.cfg, accountId);
   if (!account) return [talklickNoReplyTool];
-  return [talklickNoReplyTool, ...platformTools(account)];
+  return [talklickNoReplyTool, talklickOpTool(account)];
 };
 
 export { talklickNoReplyTool } from './no-reply';
-export { platformTools } from './platform';
+export { talklickOpTool } from './talklick';

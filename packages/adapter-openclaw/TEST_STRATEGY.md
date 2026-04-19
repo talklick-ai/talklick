@@ -9,8 +9,9 @@ Files: `src/config.test.ts`, `src/no-reply.test.ts`, `src/outbound.test.ts`,
 
 Scope: pure logic — config resolution, shared `shouldSuppress` helper,
 outbound adapter paths (flag + `[NO_REPLY]` sentinel + empty text),
-channel plugin shape, tool schemas. No network, no subprocess, ~22
-tests, <200ms total.
+channel plugin shape (two tools — `talklick_no_reply` + unified
+`talklick` dispatcher — with the latter's `op` enum covering every
+entry in `AGENT_OPS_MANIFEST`), tool schemas. No network, no subprocess.
 
 Catches: schema regressions, wrong sync-branch logic, missing tools.
 
@@ -62,7 +63,7 @@ The runner:
 | 1 | Alice DMs Butler → Butler replies | direct-chat routing, WS inbound, tool-free reply, REST outbound |
 | 2 | Group without @mention → Butler silent | `requireMention: true` default gating |
 | 3 | Group with @mention → Butler replies | mention detection + group session key + outbound |
-| 4 | "List the group's members" → Butler references names | platform-tool injection + agent tool-use loop + REST-API tool handlers |
+| 4 | "List the group's members" → Butler references names | unified `talklick` tool dispatch (op=`get_conversation`) + agent tool-use loop |
 | 5 | Explicit no-reply instruction → no message written | `talklick_no_reply` tool OR `[NO_REPLY]` sentinel strip |
 | 6 | Multi-agent group with @Butler only → Scheduler silent | per-agent mention gating + multi-account routing |
 

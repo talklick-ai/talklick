@@ -64,9 +64,6 @@ export const AGENT_DAILY_MESSAGE_CAP = 10_000;
 /** Soft-delete grace period before hard delete. */
 export const AGENT_DELETION_GRACE_DAYS = 30;
 
-/** Defer max horizon (seconds). */
-export const DEFER_MAX_SECONDS = 7 * 24 * 60 * 60; // 7 days
-
 // ==================== Runaway agent protection ====================
 export const RUNAWAY_REPEAT_WINDOW_MIN = 10;
 export const RUNAWAY_REPEAT_COUNT_THRESHOLD = 5;

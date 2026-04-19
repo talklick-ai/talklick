@@ -1,22 +1,26 @@
 #!/usr/bin/env tsx
 /**
- * Emit `skills/talklick/scripts/_ops.json` from `shared/agent-ops.ts`.
+ * Emit the runtime-only slice of `shared/agent-ops.ts` to the two
+ * downstream consumers that need it without pulling in zod or the rest
+ * of the server's schema tree:
  *
- * The skill's `tlk.py` needs to know, for each op: which HTTP method,
- * which path (with `:param` placeholders), which keys are path params,
- * and where remaining args go (body / query / none). It doesn't need
- * zod — server-side validates. We keep the JSON small and grep-friendly.
+ *   1. `skills/talklick/scripts/_ops.json` — read by the skill's
+ *      `tlk.py` CLI at runtime.
+ *   2. `packages/adapter-shared/src/agent-ops.generated.json` —
+ *      imported by `@talklick/adapter-shared/agent-ops` and consumed
+ *      by every agent-runtime adapter (OpenClaw today, etc.).
  *
- * Run via `pnpm gen:skill-ops`. The drift test in
- * `worker/agent-ops.test.ts` asserts `_ops.json` matches the manifest,
- * so any merge that updates one side without the other fails CI.
+ * Both files are byte-identical (same payload, same sort order). The
+ * drift test in `worker/agent-ops.test.ts` asserts they match the
+ * manifest — `pnpm gen:skill-ops` is the single command that keeps
+ * everything in lockstep.
  */
 
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { AGENT_OPS } from '../shared/agent-ops';
 
-interface SkillOp {
+interface AgentOpRuntime {
   method: string;
   path: string;
   path_params: string[];
@@ -25,22 +29,27 @@ interface SkillOp {
   description: string;
 }
 
-const payload: Record<string, SkillOp> = Object.fromEntries(
-  AGENT_OPS.map((op) => [
-    op.id,
-    {
-      method: op.rest.method,
-      path: op.rest.path,
-      path_params: [...op.pathParams],
-      placement: op.placement,
-      bucket: op.bucket,
-      description: op.description,
-    } satisfies SkillOp,
-  ]),
-);
+const entries: [string, AgentOpRuntime][] = AGENT_OPS.map((op) => [
+  op.id,
+  {
+    method: op.rest.method,
+    path: op.rest.path,
+    path_params: [...op.pathParams],
+    placement: op.placement,
+    bucket: op.bucket,
+    description: op.description,
+  },
+]);
+entries.sort(([a], [b]) => a.localeCompare(b));
+const sorted = Object.fromEntries(entries);
+const payload = `${JSON.stringify(sorted, null, 2)}\n`;
 
-const target = resolve(process.cwd(), 'skills/talklick/scripts/_ops.json');
-// Keep keys sorted so diffs stay reviewable; trailing newline for POSIX hygiene.
-const sorted = Object.fromEntries(Object.entries(payload).sort(([a], [b]) => a.localeCompare(b)));
-writeFileSync(target, `${JSON.stringify(sorted, null, 2)}\n`);
-console.info(`✓ wrote ${Object.keys(sorted).length} ops → ${target}`);
+const targets = [
+  resolve(process.cwd(), 'skills/talklick/scripts/_ops.json'),
+  resolve(process.cwd(), 'packages/adapter-shared/src/agent-ops.generated.json'),
+];
+
+for (const target of targets) {
+  writeFileSync(target, payload);
+  console.info(`✓ wrote ${Object.keys(sorted).length} ops → ${target}`);
+}

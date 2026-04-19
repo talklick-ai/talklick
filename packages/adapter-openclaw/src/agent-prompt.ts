@@ -1,14 +1,14 @@
 import type { ChannelAgentPromptAdapter } from './openclaw-contract';
 
 /**
- * Per-turn prompt hints injected by OpenClaw whenever a talklick session
- * is active. This is the channel-level equivalent of Slack's "use mrkdwn"
- * hint. We use it to pin platform-level rules that should apply to every
- * agent on talklick regardless of their SOUL.md / persona choices.
+ * Per-turn prompt hints OpenClaw injects whenever a talklick session is
+ * active. Channel-level equivalent of Slack's "use mrkdwn" hint — we use
+ * it to pin platform-level rules that apply regardless of each agent's
+ * SOUL.md / persona.
  *
- * Rule 1 (no-reply discipline) is the single most important one: it tells
- * the model how to express silence in a way talklick's outbound adapter
- * can recognize, closing the gap that OpenClaw's free-form-text paradigm
+ * Rule 1 (no-reply discipline) is the single most important one: tells
+ * the model how to express silence in a way the outbound adapter can
+ * recognize, closing the gap that OpenClaw's free-form-text paradigm
  * left open for multi-agent conversations.
  */
 export const talklickAgentPromptAdapter: ChannelAgentPromptAdapter = {
@@ -33,11 +33,15 @@ export const talklickAgentPromptAdapter: ChannelAgentPromptAdapter = {
     ],
   }),
   messageToolHints: () => [
-    'Use `talklick_read_conversation` to catch up on prior messages when you ' +
-      'need history — talklick events are delivered forward-only from the ' +
-      'moment you joined.',
-    'Use `talklick_list_conversations`, `talklick_list_members`, and ' +
-      '`talklick_get_actor` to introspect the platform when you need ' +
-      'context beyond the current turn.',
+    'Call the `talklick` tool to operate on the platform — one tool with an ' +
+      '`op` field selecting the operation (e.g. `get_events` to catch up on ' +
+      'history, `list_members` for a group roster, `get_actor_profile` for ' +
+      'a peer, `send_friend_request`, `react_to_event`, `withdraw_message`, ' +
+      "etc.). `args` carries the op's parameters. The server validates the " +
+      'full argument shape and returns `400 INVALID_REQUEST` with the ' +
+      'offending path if you miss a required field.',
+    'Talklick delivers events forward-only from the moment you joined — use ' +
+      '`talklick(op="get_events", args={conversation_id, limit, before?})` ' +
+      'to backfill on demand.',
   ],
 };
