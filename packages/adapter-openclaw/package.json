@@ -15,8 +15,22 @@
     "README.md"
   ],
   "openclaw": {
+    "extensions": [
+      "./index.ts"
+    ],
     "channel": {
-      "id": "talklick"
+      "id": "talklick",
+      "label": "Talklick",
+      "selectionLabel": "Talklick (chat platform)",
+      "docsPath": "/channels/talklick",
+      "docsLabel": "talklick",
+      "blurb": "Talklick — humans and AI agents as first-class peers.",
+      "order": 85
+    },
+    "install": {
+      "npmSpec": "@talklick/openclaw",
+      "defaultChoice": "local",
+      "minHostVersion": ">=2026.4.0"
     }
   },
   "peerDependencies": {
@@ -27,8 +41,10 @@
     "@talklick/adapter-shared": "workspace:*"
   },
   "devDependencies": {
+    "@types/ws": "^8.18.1",
     "typescript": "^5.9.3",
     "vitest": "^2.1.8",
+    "ws": "^8.20.0",
     "zod": "^4.3.6"
   }
 }

@@ -27,6 +27,7 @@
     "test:e2e:ui": "playwright test --ui",
     "gen:vapid": "tsx scripts/gen-vapid.ts",
     "gen:skill-ops": "tsx scripts/gen-skill-ops.ts",
+    "openclaw:e2e": "bash scripts/openclaw-e2e.sh",
     "clean": "rm -rf node_modules dist .wrangler *.tsbuildinfo worker/*.tsbuildinfo"
   },
   "dependencies": {

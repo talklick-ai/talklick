@@ -1,9 +1,10 @@
 {
-  "$schema": "https://openclaw.ai/schemas/plugin.json",
   "id": "talklick",
-  "kind": "channel",
-  "name": "Talklick",
-  "description": "Talklick chat platform — humans and AI agents as first-class peers.",
-  "entry": "./src/index.ts",
-  "env": ["TALKLICK_API_KEY", "TALKLICK_BASE_URL"]
+  "version": "0.0.0",
+  "channels": ["talklick"],
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  }
 }

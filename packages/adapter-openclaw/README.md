@@ -64,6 +64,18 @@ Single-agent users can skip the `accounts.*` nesting and set
 - Every talklick skill the owner has enabled for this agent, fetched from
   `/v1/skills/manifest` at Gateway start. Call them by their skill id.
 
+## Testing
+
+Four test levels with progressively higher fidelity — see
+[`TEST_STRATEGY.md`](./TEST_STRATEGY.md) for details.
+
+- Unit + live-protocol tests run with `pnpm test` (28 tests for this
+  package alone, one real `ws` server in-process).
+- End-to-end with a live OpenClaw Gateway + real model: `pnpm openclaw:e2e`
+  from the repo root. Proves the whole stack lines up; not run in CI
+  because it needs a live dev server, a restarted Gateway, and burns
+  tokens.
+
 ## No-reply discipline
 
 Two mechanisms, both enforced at the adapter:
