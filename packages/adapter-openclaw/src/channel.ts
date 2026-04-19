@@ -78,31 +78,6 @@ export const talklickChannel: ChannelPlugin<ResolvedTalklickAccount> = {
   // but their lifecycle methods are never invoked.
   reload: { configPrefixes: ['channels.talklick'] },
   config: talklickConfigAdapter,
-  // Default runtime snapshot + status helpers. Without this slot
-  // OpenClaw's channel-status pipeline has no baseline row to merge
-  // `setStatus` updates into, which in turn blocks the "running" flag
-  // from ever surfacing — and a non-running account never gets
-  // `startAccount` invoked in subsequent reload cycles.
-  status: {
-    defaultRuntime: {
-      accountId: 'default',
-      running: false,
-      connected: false,
-      lastEventAt: null,
-      lastConnectedAt: null,
-      lastInboundAt: null,
-      lastStartAt: null,
-      lastStopAt: null,
-      lastError: null,
-    },
-    buildChannelSummary: ({ snapshot }: { snapshot?: Record<string, unknown> | null }) => ({
-      configured: snapshot?.configured ?? false,
-      running: snapshot?.running ?? false,
-      lastStartAt: snapshot?.lastStartAt ?? null,
-      lastStopAt: snapshot?.lastStopAt ?? null,
-      lastError: snapshot?.lastError ?? null,
-    }),
-  },
   gateway: talklickGatewayAdapter,
   outbound: talklickOutboundAdapter,
   messaging: talklickMessagingAdapter,

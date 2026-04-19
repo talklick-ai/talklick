@@ -84,48 +84,57 @@ approach:
   dependency.
 - Lets new scenarios be added with ~30 lines each, no bash plumbing.
 
-### Current E2E status (as of this commit)
+### Current E2E status
 
-Against a real local OpenClaw Gateway + real dev worker + real model,
-the suite reports **2/6 pass, 4/6 fail**.
+Full loop working end-to-end against a real local OpenClaw Gateway +
+dev worker + real model:
 
-**Passing (silence-based — confirm install + gating work)**
-- Scenario 2 (group without @mention → Butler silent)
-- Scenario 5 (explicit no-reply instruction → no message written)
+```
+Human Alice → REST /v1/conversations/:id/messages
+            → RuntimeStream DO broadcast
+            → OpenClaw extension subscription (ws)
+            → channelRuntime.reply.dispatchReplyWithBufferedBlockDispatcher
+            → real model turn (openai-codex/gpt-5.4 in our setup)
+            → deliver callback → REST POST back to talklick
+            → event appended; human sees "2+2 is 4." within ~7s
+```
 
-**Failing (reply-expected — reveal the remaining integration gap)**
-- Scenarios 1, 3, 4, 6 — all fail identically with "expected reply,
-  got silence within 90s".
+### The long debugging arc (condensed)
 
-The failure has a single root cause: OpenClaw's gateway never calls
-our `gateway.startAccount` lifecycle at all. All preceding surfaces
-work — the plugin is discovered (`openclaw plugins list` →
-`talklick | loaded`), the channel is registered (`openclaw channels
-list` → `Talklick butler: url:…`), config resolves (`isConfigured` /
-`describeAccount` return true), the health-monitor restart loop is
-gone — but the account row in `openclaw channels status` is missing
-the `running` / `configured` / `enabled` status tokens that bundled
-channels (Telegram, Weixin) show. Until those flip true, the gateway
-treats the account as dormant and skips invoking `startAccount` on
-boot, so no WebSocket subscription opens and no model turns ever
-fire.
+Getting the full loop to work required fitting **seven** ChannelPlugin
+slots / lifecycle details that aren't spelled out in any one doc, but
+all visible in `.references/repos/openclaw-thirdparty/openclaw-
+channel-dingtalk` — the most architecturally similar real third-party
+plugin (Stream-mode WS). In order of discovery:
 
-The remaining work is fitting one more ChannelPlugin slot — most
-likely a `status` / `ChannelStatusAdapter` or an additional `config`
-helper — that drives the status-computation path to `running: true`.
-When that lands, the four failing scenarios should flip green
-immediately: the subscription runner, inbound envelope parse, full
-`dispatchReplyWithBufferedBlockDispatcher` wiring with a
-`deliver`-based REST POST, and all six agent tools are already in
-place. The model turn is the only missing link.
+1. **Entry helper** — use `defineChannelPluginEntry` from
+   `openclaw/plugin-sdk/core`, not a raw default-export object.
+2. **`capabilities`** shape is `{ chatTypes, reactions, threads, media,
+   nativeCommands }` — not `supports*` booleans.
+3. **`configSchema`** via `buildChannelConfigSchema(zodSchema)`.
+4. **`reload: { configPrefixes: ['channels.talklick'] }`** — without
+   this the gateway doesn't wire our channel into hot-reload.
+5. **`config.isConfigured` + `config.describeAccount`** — flipping the
+   account from "visible" to "ready-to-start".
+6. **WS auth via `Authorization` header**, which requires the `ws`
+   package (Node's native `WebSocket` can't set request headers).
+7. **`startAccount` stays pending for the account's lifetime** via
+   a `nativeStopPromise` awaited after the first successful WS open.
+   This is the DingTalk pattern. Returning early (either immediately
+   with `{stop}` or on WS-open) makes the gateway's channel-connect-
+   grace path fire `auto-restart attempt N/10 in 5s` in a loop.
 
-Full implementation references in-tree:
-- `src/gateway.ts` — `startAccount` / `stopAccount` + `runConnection`
-  + `handleInbound` (matches OpenClaw's real `ChannelGatewayAdapter`).
-- `src/config.ts` — `ChannelConfigAdapter` with `listAccountIds`,
-  `resolveAccount`, `isConfigured`, `describeAccount`.
-- `src/outbound.ts` — REST POST with `[NO_REPLY]` sentinel strip.
-- `src/agent-tools/*` — 5 injected tools.
+Plus one worker-side fix: `/v1/runtime/subscribe` forwards `c.req.raw`
+to the RuntimeStream DO directly. Wrapping it in `new Request(req,
+{headers})` to inject identity breaks the WS upgrade inside Miniflare.
+Identity is stashed via a separate `/prepare-upgrade` POST.
+
+### Narrow probe
+
+`node scripts/probe-ws.mjs` — boots a standalone WS client against
+`/v1/runtime/subscribe` with a real api_key and prints `HANDSHAKE OK`
+on success. Zero infra, 30s round-trip. Use this before the full
+vitest E2E to verify the wire path quickly.
 
 ### Adding a new scenario
 

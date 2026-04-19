@@ -44,10 +44,23 @@ interface AgentAttachment {
 }
 
 export class RuntimeStream implements DurableObject {
+  /** Most-recent identity stashed via `/prepare-upgrade`. We don't persist
+   *  it — if the DO is evicted between the prepare POST and the upgrade
+   *  request the client just has to retry (Workers routes both calls
+   *  through the same stub, so in practice eviction in that window is
+   *  exceptionally rare). */
+  private pendingIdentity: AgentAttachment | undefined;
+
   constructor(private state: DurableObjectState) {}
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
+
+    if (url.pathname === '/prepare-upgrade' && request.method === 'POST') {
+      const body = (await request.json()) as AgentAttachment;
+      this.pendingIdentity = body;
+      return new Response(null, { status: 204 });
+    }
 
     if (url.pathname === '/broadcast' && request.method === 'POST') {
       const body = (await request.json()) as ServerEvent;
@@ -59,14 +72,11 @@ export class RuntimeStream implements DurableObject {
       return new Response('Expected WebSocket upgrade', { status: 426 });
     }
 
-    const agent: AgentAttachment = {
-      actor_id: request.headers.get('X-Runtime-Agent-Id') ?? '',
-      handle: request.headers.get('X-Runtime-Agent-Handle') || null,
-      display_name: request.headers.get('X-Runtime-Agent-Display-Name') ?? '',
+    const agent: AgentAttachment = this.pendingIdentity ?? {
+      actor_id: 'unknown',
+      handle: null,
+      display_name: '',
     };
-    if (!agent.actor_id) {
-      return new Response('Missing agent identity', { status: 500 });
-    }
 
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];

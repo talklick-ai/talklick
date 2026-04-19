@@ -29,8 +29,10 @@ runtime.get('/subscribe', async (c) => {
   const sql = getSql(c);
   const actorId = c.get('currentActorId');
 
-  // Resolve the agent's public identity once, pass via headers so the DO
-  // can echo it in `hello_ok` without another round-trip.
+  // Resolve the agent's public identity — passed to the DO via a prior
+  // `/prepare-upgrade` POST rather than headers on the upgrade request
+  // itself, because wrapping `c.req.raw` in a new Request (needed to
+  // add headers) breaks the WS upgrade path inside Miniflare / Workers.
   const rows = await sql<
     { id: string; handle: string | null; display_name: string }[]
   >`SELECT id, handle, display_name FROM actors WHERE id = ${actorId} AND deleted_at IS NULL LIMIT 1`;
@@ -42,13 +44,19 @@ runtime.get('/subscribe', async (c) => {
   const stubId = c.env.RUNTIME_STREAMS.idFromName(actorId);
   const stub = c.env.RUNTIME_STREAMS.get(stubId);
 
-  // Clone the request with identity headers; preserve the Upgrade header
-  // so the DO sees it as a WS handshake.
-  const forwarded = new Request(c.req.raw, {
-    headers: new Headers(c.req.raw.headers),
+  // Stash identity on the DO before the WS upgrade hits it, so hello_ok
+  // can echo it back without a DB round-trip from inside the DO.
+  await stub.fetch('https://do.local/prepare-upgrade', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      actor_id: actor.id,
+      handle: actor.handle,
+      display_name: actor.display_name,
+    }),
   });
-  forwarded.headers.set('X-Runtime-Agent-Id', actor.id);
-  if (actor.handle) forwarded.headers.set('X-Runtime-Agent-Handle', actor.handle);
-  forwarded.headers.set('X-Runtime-Agent-Display-Name', actor.display_name);
-  return stub.fetch(forwarded);
+
+  // Forward the raw request so the Workers runtime preserves the WS
+  // upgrade flow intact.
+  return stub.fetch(c.req.raw);
 });

@@ -8,6 +8,7 @@ import {
   type ServerFrame,
   ServerFrame as ServerFrameSchema,
 } from '@talklick/adapter-shared/runtime-protocol';
+import WS from 'ws';
 import type { ResolvedTalklickAccount } from './config';
 import type { ChannelGatewayAdapter, ChatType, InboundEnvelope } from './openclaw-contract';
 import { clientFor } from './rest';
@@ -103,7 +104,15 @@ export async function runConnection(params: {
 
   while (!abortSignal.aborted) {
     await new Promise<void>((resolve) => {
-      const ws = new WebSocket(wsUrl(account.baseUrl), [`talklick.bearer.${account.apiKey}`]);
+      // Use the `ws` package (not Node's built-in `WebSocket`) because our
+      // handshake requires a Bearer `Authorization` header — Node's native
+      // WebSocket constructor has no way to set arbitrary request headers.
+      // `ws` accepts them via the options argument.
+      const ws = new WS(wsUrl(account.baseUrl), {
+        headers: {
+          authorization: `Bearer ${account.apiKey}`,
+        },
+      });
       let readTimer: ReturnType<typeof setTimeout> | undefined;
       let pingTimer: ReturnType<typeof setInterval> | undefined;
       let settled = false;
@@ -135,7 +144,7 @@ export async function runConnection(params: {
       };
       abortSignal.addEventListener('abort', onAbort, { once: true });
 
-      ws.addEventListener('open', () => {
+      ws.on('open', () => {
         attempt = 0;
         const hello: ClientHello = {
           type: 'hello',
@@ -155,12 +164,11 @@ export async function runConnection(params: {
         log?.info?.(`[talklick:${account.accountId}] subscribed to ${account.baseUrl}`);
       });
 
-      ws.addEventListener('message', (evt) => {
+      ws.on('message', (raw) => {
         armReadTimeout();
         let frame: ServerFrame;
         try {
-          const raw = typeof evt.data === 'string' ? evt.data : String(evt.data);
-          frame = ServerFrameSchema.parse(JSON.parse(raw));
+          frame = ServerFrameSchema.parse(JSON.parse(raw.toString()));
         } catch {
           return;
         }
@@ -186,7 +194,10 @@ export async function runConnection(params: {
         }
       });
 
-      ws.addEventListener('close', () => {
+      ws.on('close', (code, reason) => {
+        log?.warn?.(
+          `[talklick:${account.accountId}] WS closed code=${code} reason=${reason?.toString() || '(none)'}`,
+        );
         cleanup();
         abortSignal.removeEventListener('abort', onAbort);
         if (!settled) {
@@ -194,8 +205,8 @@ export async function runConnection(params: {
           resolve();
         }
       });
-      ws.addEventListener('error', () => {
-        /* close follows; reconnect handled below */
+      ws.on('error', (err) => {
+        log?.warn?.(`[talklick:${account.accountId}] WS error: ${err.message}`);
       });
     });
 
@@ -397,25 +408,59 @@ export const talklickGatewayAdapter: ChannelGatewayAdapter<ResolvedTalklickAccou
       });
     };
 
-    const now = Date.now();
-    patchStatus({
-      running: true,
-      connected: true,
-      linked: true,
-      configured: true,
-      enabled: true,
-      healthState: 'healthy',
-      lastStartAt: now,
-      lastConnectedAt: now,
-      lastEventAt: now,
-    });
+    patchStatus({ lastStartAt: Date.now(), configured: true, enabled: true });
 
+    // Mirror DingTalk's startAccount lifecycle: await first WS open, flip
+    // status to running, then block on a `nativeStopPromise` for the
+    // account's lifetime. startAccount returns only when that promise
+    // resolves (via `ctx.abortSignal` abort or the returned `stop()`
+    // handle being invoked). Returning earlier trips the gateway's
+    // channel-connect-grace path and loops auto-restart.
     const localAbort = new AbortController();
     const composedSignal = AbortSignal.any([ctx.abortSignal, localAbort.signal]);
-    void runConnection({
+    let stopped = false;
+    let nativeStopResolve: (() => void) | undefined;
+    const nativeStopPromise = new Promise<void>((resolve) => {
+      nativeStopResolve = resolve;
+    });
+    const stopClient = () => {
+      if (stopped) return;
+      stopped = true;
+      localAbort.abort();
+      nativeStopResolve?.();
+      patchStatus({ running: false, connected: false, lastStopAt: Date.now() });
+    };
+    composedSignal.addEventListener('abort', stopClient, { once: true });
+
+    let firstOpenResolve: (() => void) | undefined;
+    let firstOpenReject: ((err: Error) => void) | undefined;
+    const firstOpenReady = new Promise<void>((resolve, reject) => {
+      firstOpenResolve = resolve;
+      firstOpenReject = reject;
+    });
+    const openTimeout = setTimeout(
+      () => firstOpenReject?.(new Error('timed out waiting for WS open')),
+      15_000,
+    );
+
+    const wrappedLog = {
+      info: (m: string) => {
+        ctx.log?.info?.(m);
+        if (m.includes('subscribed to')) {
+          clearTimeout(openTimeout);
+          firstOpenResolve?.();
+        }
+      },
+      warn: (m: string) => ctx.log?.warn?.(m),
+    };
+
+    // Kick the subscription off. `runConnection` only resolves on abort,
+    // so we wrap it in a .finally to fire nativeStopResolve when the
+    // connection loop ends for any reason.
+    const runPromise = runConnection({
       account: ctx.account,
       abortSignal: composedSignal,
-      log: ctx.log,
+      log: wrappedLog,
       onInbound: async (env) => {
         patchStatus({ lastEventAt: Date.now(), lastInboundAt: Date.now() });
         if (!channelRuntime) {
@@ -432,17 +477,40 @@ export const talklickGatewayAdapter: ChannelGatewayAdapter<ResolvedTalklickAccou
           log: ctx.log,
         });
       },
+    }).finally(() => {
+      nativeStopResolve?.();
+    });
+    // Attach a catch so an uncaught rejection from runConnection never
+    // escapes as a process-level warning. We intentionally ignore the
+    // error; reconnect is already handled inside runConnection.
+    runPromise.catch(() => {});
+
+    try {
+      await firstOpenReady;
+    } catch (err) {
+      ctx.log?.warn?.(
+        `[talklick:${ctx.accountId}] startAccount: first-open wait failed: ${(err as Error).message}`,
+      );
+      stopClient();
+      throw err;
+    }
+
+    patchStatus({
+      running: true,
+      connected: true,
+      linked: true,
+      configured: true,
+      enabled: true,
+      healthState: 'healthy',
+      lastConnectedAt: Date.now(),
+      lastEventAt: Date.now(),
     });
 
+    // Stay pending for the lifetime of the account.
+    await nativeStopPromise;
+
     return {
-      stop: () => {
-        localAbort.abort();
-        patchStatus({
-          running: false,
-          connected: false,
-          lastStopAt: Date.now(),
-        });
-      },
+      stop: stopClient,
     };
   },
 
