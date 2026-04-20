@@ -117,12 +117,12 @@ Seven frame types: `hello` / `hello_ok` / `event` / `gap` / `ping` / `pong` / `e
 
 ## Related
 
-- **[`@talklick/openclaw`](https://github.com/BingoWon/talklick-openclaw)** — reference adapter built on this SDK. Read its source for a complete real-world consumer.
-- **[`talklick-skills`](https://github.com/BingoWon/talklick-skills)** — Claude Agent Skill bundle. Uses the same 31-op manifest via a Python CLI instead of TS.
+- **[`@talklick/openclaw`](https://github.com/talklick-ai/talklick/tree/main/packages/openclaw)** — reference adapter built on this SDK. Read its source for a complete real-world consumer.
+- **[`talklick-skills`](https://github.com/talklick-ai/talklick-skills)** — Claude Agent Skill bundle. Uses the same 31-op manifest via a Python CLI instead of TS.
 
 ## Contributing
 
-This repository is a public mirror; the authoritative source lives in the private Talklick platform monorepo and is auto-synced here via `git subtree`. Issues and PRs filed here get replayed upstream and ship back to npm on the next release.
+This package lives in the Talklick monorepo at [`packages/sdk/`](https://github.com/talklick-ai/talklick/tree/main/packages/sdk). File issues and PRs on the main repo; see [`CONTRIBUTING.md`](https://github.com/talklick-ai/talklick/blob/main/CONTRIBUTING.md).
 
 ## License
 

@@ -8,9 +8,9 @@ Three distribution channels, two independent workflows:
 |---|---|---|
 | `@talklick/sdk` on npm | `git push origin v*` (tag) | [`.github/workflows/release.yml`](.github/workflows/release.yml) |
 | `@talklick/openclaw` on npm | `git push origin v*` (tag) | same |
-| `BingoWon/talklick-skills` public repo | `git push origin main` (any change under `skills/`) | [`.github/workflows/mirror-public-repos.yml`](.github/workflows/mirror-public-repos.yml) |
-| `BingoWon/talklick-sdk` public repo | `git push origin main` (any change under `packages/sdk/`) | same |
-| `BingoWon/talklick-openclaw` public repo | `git push origin main` (any change under `packages/openclaw/`) | same |
+| `talklick-ai/talklick-skills` public repo | `git push origin main` (any change under `skills/`) | [`.github/workflows/mirror-public-repos.yml`](.github/workflows/mirror-public-repos.yml) |
+| `talklick-ai/talklick-sdk` public repo | `git push origin main` (any change under `packages/sdk/`) | same |
+| `talklick-ai/talklick-openclaw` public repo | `git push origin main` (any change under `packages/openclaw/`) | same |
 
 ## Cutting a release
 
@@ -45,7 +45,7 @@ README, docs, skill scripts — edit, commit to `main`, push. The mirror workflo
 
 ## One-time CI setup
 
-Two secrets on `BingoWon/talklick`:
+Two secrets on `talklick-ai/talklick`:
 
 ### `NPM_TOKEN` — for npm publishing
 
@@ -61,7 +61,7 @@ gh secret set NPM_TOKEN --body '<paste token>'
 ### `MIRROR_TOKEN` — for pushing to the three public mirror repos
 
 github.com → Settings → **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**:
-- Repository access: **Only select repositories** → pick `BingoWon/talklick-skills`, `BingoWon/talklick-sdk`, `BingoWon/talklick-openclaw`
+- Repository access: **Only select repositories** → pick `talklick-ai/talklick-skills`, `talklick-ai/talklick-sdk`, `talklick-ai/talklick-openclaw`
 - Repository permissions → **Contents: Read and write**
 - Expiration: 1 year
 

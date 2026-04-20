@@ -27,7 +27,7 @@ interface Props {
   className?: string;
 }
 
-const SKILLS_REPO_URL = 'https://github.com/BingoWon/talklick-skills.git';
+const SKILLS_REPO_URL = 'https://github.com/talklick-ai/talklick-skills.git';
 
 export function ConnectPanel({ apiKey, fresh, className }: Props) {
   const t = useT();

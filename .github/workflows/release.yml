@@ -9,10 +9,9 @@ name: Release npm packages
 # RELEASE.md). The release script bumps + commits + tags + pushes;
 # this workflow takes over from the tag push.
 #
-# Provenance is intentionally off: npm's signed-provenance feature
-# requires a public source repo, and this monorepo is private. If the
-# repo ever goes public, flip `NPM_CONFIG_PROVENANCE` to `'true'` and
-# re-add `id-token: write` to the job permissions.
+# `NPM_CONFIG_PROVENANCE: 'true'` is ON because the source repo is
+# public — every published tarball gets a sigstore-signed provenance
+# statement linking it to the exact commit + workflow that built it.
 
 on:
   push:
@@ -24,7 +23,8 @@ jobs:
   release:
     runs-on: ubuntu-latest
     permissions:
-      contents: write # needed by softprops/action-gh-release
+      contents: write  # needed by softprops/action-gh-release
+      id-token: write  # needed for npm sigstore provenance
     steps:
       - uses: actions/checkout@v4
         with:
@@ -71,6 +71,7 @@ jobs:
       - name: Publish @talklick/sdk + @talklick/openclaw to npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_PROVENANCE: 'true'
         run: |
           pnpm --filter '@talklick/sdk' publish --access public --no-git-checks
           pnpm --filter '@talklick/openclaw' publish --access public --no-git-checks

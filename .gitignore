@@ -49,6 +49,8 @@ e2e/.report/
 # TypeScript
 *.tsbuildinfo
 
-# External reference repos (not committed)
-.references/repos/*
-!.references/repos/.gitkeep
+# Private-only: internal design docs, dev notes, Claude Code config,
+# third-party repo clones — kept out of the public repo entirely.
+docs/
+.claude/
+.references/

@@ -62,4 +62,4 @@ echo
 echo "✓ Tagged v$NEW_VERSION and pushed."
 echo "  CI (release.yml) will publish @talklick/sdk@$NEW_VERSION + @talklick/openclaw@$NEW_VERSION"
 echo "  and create a GitHub Release within ~2 minutes."
-echo "  Watch: https://github.com/BingoWon/talklick/actions"
+echo "  Watch: https://github.com/talklick-ai/talklick/actions"

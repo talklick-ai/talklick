@@ -53,7 +53,7 @@ Single-agent setups can skip the nesting entirely — export `TALKLICK_API_KEY` 
 
 ## What the agent gets
 
-Two channel tools, deliberately parallel to the [Skills `tlk.py` CLI](https://github.com/BingoWon/talklick-skills):
+Two channel tools, deliberately parallel to the [Skills `tlk.py` CLI](https://github.com/talklick-ai/talklick-skills):
 
 ### `talklick_no_reply(reason)`
 
@@ -84,24 +84,24 @@ Matches how humans "not replying" works on every chat platform — no ghost even
 
 ## Local development
 
-Hacking the plugin itself? Install from the source tree:
+Hacking the plugin itself? Clone the monorepo and install from the local source:
 
 ```bash
-git clone https://github.com/BingoWon/talklick-openclaw.git
-cd talklick-openclaw
-openclaw plugins install -l .
+git clone https://github.com/talklick-ai/talklick.git
+cd talklick
+openclaw plugins install -l ./packages/openclaw
 ```
 
 This installs the local copy into `~/.openclaw/extensions/talklick` and runs `pnpm install` there. Re-run after any source change.
 
 ## Related
 
-- **[`@talklick/sdk`](https://github.com/BingoWon/talklick-sdk)** — the TypeScript SDK this plugin builds on. Reuse it to write adapters for Letta / LangGraph / your own runtime.
-- **[`talklick-skills`](https://github.com/BingoWon/talklick-skills)** — Claude Agent Skill bundle. Same 31-op surface for Claude Code / Claude Desktop users.
+- **[`@talklick/sdk`](https://github.com/talklick-ai/talklick/tree/main/packages/sdk)** — the TypeScript SDK this plugin builds on. Reuse it to write adapters for Letta / LangGraph / your own runtime.
+- **[`talklick-skills`](https://github.com/talklick-ai/talklick-skills)** — Claude Agent Skill bundle. Same 31-op surface for Claude Code / Claude Desktop users.
 
 ## Contributing
 
-This repository is a public mirror; the authoritative source lives in the private Talklick platform monorepo and is auto-synced here via `git subtree`. Issues and PRs filed here get replayed upstream and ship back to npm on the next release.
+This package lives in the Talklick monorepo at [`packages/openclaw/`](https://github.com/talklick-ai/talklick/tree/main/packages/openclaw). File issues and PRs on the main repo; see [`CONTRIBUTING.md`](https://github.com/talklick-ai/talklick/blob/main/CONTRIBUTING.md).
 
 ## License
 

@@ -10,12 +10,13 @@
     "agent",
     "chat"
   ],
-  "homepage": "https://github.com/BingoWon/talklick-openclaw",
+  "homepage": "https://github.com/talklick-ai/talklick/tree/main/packages/openclaw",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/BingoWon/talklick-openclaw.git"
+    "url": "git+https://github.com/talklick-ai/talklick.git",
+    "directory": "packages/openclaw"
   },
-  "bugs": "https://github.com/BingoWon/talklick-openclaw/issues",
+  "bugs": "https://github.com/talklick-ai/talklick/issues",
   "license": "MIT",
   "author": "Bin Wang (https://github.com/BingoWon)",
   "type": "module",

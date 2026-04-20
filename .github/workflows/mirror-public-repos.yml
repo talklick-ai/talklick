@@ -1,41 +1,34 @@
-name: Mirror public repos
+name: Mirror talklick-skills
 
-# Auto-syncs the three public mirror repos on every push to main:
+# Auto-syncs the `skills/` subtree to the public
+# `talklick-ai/talklick-skills` repo on every push to main where skill
+# content changed.
 #
-#   skills/            → BingoWon/talklick-skills
-#   packages/sdk       → BingoWon/talklick-sdk
-#   packages/openclaw  → BingoWon/talklick-openclaw
+# Why this mirror exists: Claude Code / Claude Desktop users install
+# the skill via `git clone ~/.claude/skills/talklick-skills`. That
+# requires the bundle to be the repo root — which the monorepo
+# subdirectory can't be. The other two historic mirrors (talklick-sdk
+# and talklick-openclaw) aren't needed anymore because npm's
+# `repository.directory` already points at the right subdirectory.
 #
 # Each meaningful sync appends ONE commit on top of the existing
 # public history, authored by the maintainer (BingoW <bingow@outlook.com>)
-# so GitHub attributes it to their contribution graph — the sync
-# commit represents real work that shipped on that day. Tree-hash
-# guard: if the to-be-published tree matches the remote's current
-# HEAD tree, we skip entirely. Net effect on the green wall: one
-# square per day that real content actually changed; zero squares
-# for no-op CI runs.
-#
-# Why accumulate (vs. `git init`+force-push every time): a force-push
-# collapses history to a single commit, which makes the public repo
-# look brand-new / unmaintained every time. Accumulation preserves
-# the natural "this package has been maintained since <date>" signal
-# that users read from a repo's commit graph.
+# so GitHub attributes it to their contribution graph. Tree-hash guard
+# skips pushes when the subtree content hasn't actually changed.
 #
 # Requires one repo secret:
-#   MIRROR_TOKEN  — fine-grained PAT with `contents: write` on the three
-#                   target public repos. See RELEASE.md for setup.
+#   MIRROR_TOKEN  — fine-grained PAT with `contents: write` on
+#                   talklick-ai/talklick-skills. See RELEASE.md.
 
 on:
   push:
     branches: [main]
     paths:
       - 'skills/**'
-      - 'packages/sdk/**'
-      - 'packages/openclaw/**'
   workflow_dispatch:
 
 concurrency:
-  group: mirror-public-repos
+  group: mirror-talklick-skills
   cancel-in-progress: false
 
 jobs:
@@ -46,69 +39,49 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Sync mirrors (append one bot-authored commit per changed subtree)
+      - name: Sync skills to public mirror (append one commit if content changed)
         env:
           MIRROR_TOKEN: ${{ secrets.MIRROR_TOKEN }}
         run: |
           set -euo pipefail
           MONOREPO_SHA=$(git rev-parse --short HEAD)
+          TARGET="talklick-ai/talklick-skills"
+          REMOTE="https://x-access-token:$MIRROR_TOKEN@github.com/$TARGET.git"
 
-          push_mirror() {
-            local prefix=$1 target=$2 strip=$3
-            local scratch
-            scratch=$(mktemp -d)
-            local remote="https://x-access-token:$MIRROR_TOKEN@github.com/$target.git"
+          scratch=$(mktemp -d)
 
-            # Clone the existing public repo (shallow) so new sync commits
-            # append to real history instead of wiping it. If the repo has
-            # no main branch yet (empty/fresh), fall back to `git init`.
-            if git ls-remote --exit-code "$remote" main >/dev/null 2>&1; then
-              git clone --depth=1 -q "$remote" "$scratch"
-              # Wipe everything except .git so the new subtree snapshot is
-              # authoritative for the next commit's tree.
-              find "$scratch" -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
-            else
-              git init -q -b main "$scratch"
-            fi
+          # Clone the existing public repo (shallow) so new sync commits
+          # append to real history instead of wiping it. Fall back to
+          # `git init` if the remote has no main branch yet.
+          if git ls-remote --exit-code "$REMOTE" main >/dev/null 2>&1; then
+            git clone --depth=1 -q "$REMOTE" "$scratch"
+            find "$scratch" -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
+          else
+            git init -q -b main "$scratch"
+          fi
 
-            # Drop the current monorepo snapshot of <prefix>/ into the dir.
-            git archive HEAD "$prefix" | tar -x -C "$scratch" --strip-components="$strip"
+          # Drop the current monorepo snapshot of skills/ into the dir.
+          git archive HEAD "skills" | tar -x -C "$scratch" --strip-components=1
 
-            (
-              cd "$scratch"
-              # Attribute sync commits to the maintainer so they count
-              # toward the contribution graph — the tree-hash guard
-              # below is what prevents no-op squares.
-              git config user.name "BingoW"
-              git config user.email "bingow@outlook.com"
-              git add -A
+          cd "$scratch"
+          git config user.name "BingoW"
+          git config user.email "bingow@outlook.com"
+          git add -A
 
-              # Tree-hash guard — if content is identical to the remote's
-              # HEAD tree, skip the commit + push entirely.
-              local new_tree
-              new_tree=$(git write-tree)
-              local old_tree=""
-              if git rev-parse --verify HEAD >/dev/null 2>&1; then
-                old_tree=$(git rev-parse HEAD^{tree})
-              fi
-              if [ "$new_tree" = "$old_tree" ]; then
-                echo "⏩ $target: tree unchanged, skipping"
-                return 0
-              fi
+          # Tree-hash guard — if content is identical to the remote's
+          # HEAD tree, skip the commit + push entirely.
+          new_tree=$(git write-tree)
+          old_tree=""
+          if git rev-parse --verify HEAD >/dev/null 2>&1; then
+            old_tree=$(git rev-parse HEAD^{tree})
+          fi
 
-              git commit -q -m "Sync from talklick monorepo @ $MONOREPO_SHA"
-              echo "▶ pushing to $target"
-              # Normal push (not force) — we always fast-forward from the
-              # cloned HEAD. If an external contributor force-pushed to the
-              # mirror between our clone and push, the push will fail; the
-              # next run will pick up their state and still fast-forward.
-              git push -q "$remote" main
-            )
-            rm -rf "$scratch"
-          }
+          if [ "$new_tree" = "$old_tree" ]; then
+            echo "⏩ $TARGET: tree unchanged, skipping"
+            exit 0
+          fi
 
-          push_mirror "skills"            "BingoWon/talklick-skills"   1
-          push_mirror "packages/sdk"      "BingoWon/talklick-sdk"      2
-          push_mirror "packages/openclaw" "BingoWon/talklick-openclaw" 2
-
-          echo "✓ All three public mirrors processed."
+          git commit -q -m "Sync from talklick monorepo @ $MONOREPO_SHA"
+          echo "▶ pushing to $TARGET"
+          git push -q "$REMOTE" main
+          echo "✓ synced."

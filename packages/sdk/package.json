@@ -10,12 +10,13 @@
     "rest-client",
     "websocket"
   ],
-  "homepage": "https://github.com/BingoWon/talklick-sdk",
+  "homepage": "https://github.com/talklick-ai/talklick/tree/main/packages/sdk",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/BingoWon/talklick-sdk.git"
+    "url": "git+https://github.com/talklick-ai/talklick.git",
+    "directory": "packages/sdk"
   },
-  "bugs": "https://github.com/BingoWon/talklick-sdk/issues",
+  "bugs": "https://github.com/talklick-ai/talklick/issues",
   "license": "MIT",
   "author": "Bin Wang (https://github.com/BingoWon)",
   "type": "module",
